@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { fetchJobDetail, type Job } from '@/lib/api';
@@ -17,6 +17,7 @@ import { getFreshSession, getSupabaseClient, isSupabaseConfigured } from '@/lib/
 import { extractVacancyIntelligence, type IntelligenceItem } from '@/lib/vacancyIntelligenceApi';
 import { isFutureEmploymentCheck, parseVacancyText } from '@/lib/vacancyParser';
 import { createExtractionGate } from '@/lib/extractionGate';
+import { restoreApplicationDrafts, type ApplicationDrafts } from '@/lib/applicationDraftState';
 import { preserveVacancySession } from '@/lib/vacancySession';
 import { APPLY_STAGES, canOpenApplyStage, hasUnresolvedJobSwitch, isImportedAdvertEditor, needsApplyStageDowngrade, resumeApplyStage, unansweredMandatoryQuestions, type ApplyStage } from '@/lib/guidedApply';
 
@@ -24,6 +25,7 @@ const lines = (value: string) => value.split('\n').map((item) => item.trim()).fi
 const VACANCY_DRAFT_KEY = 'jobsleuth.apply.vacancyDraft.v2';
 const EVIDENCE_TARGET_KEY = 'jobsleuth.evidence.target.v1';
 const ANALYSIS_SCHEMA_VERSION = 4;
+const ANALYSIS_PENDING = 'Analysing your evidence and CV profile against the vacancy…';
 
 const evidenceFingerprint = (cards: EvidenceCard[]) => JSON.stringify([...cards].sort((a, b) => a.id.localeCompare(b.id)));
 const candidateProfileFingerprint = (profile: CandidateProfile | null) => JSON.stringify(profile ? { summary: profile.summary, skills: profile.skills, experience: profile.experience, qualifications: profile.qualifications, updated_at: profile.updated_at } : null);
@@ -64,7 +66,8 @@ type VacancyDraftState = {
   analysisProfileFingerprint: string | null;
   eligibilityAnswers: Record<string, EligibilityAnswer>;
   analysisSchemaVersion: number;
-  applicationDraft: string;
+  applicationDraft?: string; // Legacy text-only session snapshot.
+  applicationDrafts: ApplicationDrafts;
   analysisEvidenceCount: number | null;
 };
 
@@ -73,7 +76,7 @@ export default function VacancyApplyPage() {
   const [session, setSession] = useState<Session | null>(null);
   const [evidence, setEvidence] = useState<EvidenceCard[]>([]);
   const [candidateProfile, setCandidateProfile] = useState<CandidateProfile | null>(null);
-  const [applicationDraft, setApplicationDraft] = useState('');
+  const [applicationDrafts, setApplicationDrafts] = useState<ApplicationDrafts>({});
   const [analysisEvidenceCount, setAnalysisEvidenceCount] = useState<number | null>(null);
   const [evidenceStatus, setEvidenceStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const refreshEvidenceRef = useRef<() => void>(() => {});
@@ -97,6 +100,7 @@ export default function VacancyApplyPage() {
   const sessionUserIdRef = useRef<string | null>(null);
   const extractionGenerationRef = useRef(createExtractionGate());
   const analysisGenerationRef = useRef(createExtractionGate());
+  const draftGenerationRef = useRef(createExtractionGate());
   const [message, setMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [draftStateReady, setDraftStateReady] = useState(false);
@@ -158,10 +162,12 @@ export default function VacancyApplyPage() {
     // Discard any in-flight response for a previous vacancy or user.
     extractionGenerationRef.current.invalidate();
     analysisGenerationRef.current.invalidate();
+    draftGenerationRef.current.invalidate();
     setExtracting(false);
     setAnalysing(false);
     setVacancyText('');
-    setApplicationDraft('');
+    setApplicationDrafts({});
+    setMessage(null);
     setAnalysisEvidenceCount(null);
     setEligibility('');
     setEligibilityAnswers({});
@@ -192,7 +198,7 @@ export default function VacancyApplyPage() {
         clearDraftFields();
         return;
       }
-      setApplicationDraft(typeof saved.applicationDraft === 'string' ? saved.applicationDraft : '');
+      setApplicationDrafts(restoreApplicationDrafts(saved.applicationDrafts, saved.applicationDraft));
       setAnalysisEvidenceCount(typeof saved.analysisEvidenceCount === 'number' ? saved.analysisEvidenceCount : null);
       if (typeof saved.vacancyText === 'string') setVacancyText(saved.vacancyText);
       setLinkedSourceJobId(Number.isSafeInteger(saved.linkedSourceJobId) && (saved.linkedSourceJobId ?? 0) > 0 ? saved.linkedSourceJobId! : null);
@@ -244,7 +250,7 @@ export default function VacancyApplyPage() {
     if (!sourceJob || !session || !draftStateReady || sourceJobLoadedIntoDraft) return;
     const hasExistingWork = Boolean(
       vacancyText.trim() || eligibility.trim() || essential.trim() || desirable.trim()
-      || trainable.trim() || practical.trim() || extractedItems.length || analysis
+      || trainable.trim() || practical.trim() || extractedItems.length || analysis || Object.keys(applicationDrafts).length
     );
     if (!hasExistingWork) {
       setVacancyText(advertForApplication(sourceJob));
@@ -253,7 +259,7 @@ export default function VacancyApplyPage() {
       setNeedsReExtraction(false);
     }
   }, [sourceJob, session, draftStateReady, sourceJobLoadedIntoDraft,
-      vacancyText, eligibility, essential, desirable, trainable, practical, extractedItems, analysis]);
+      vacancyText, eligibility, essential, desirable, trainable, practical, extractedItems, analysis, applicationDrafts]);
 
   const replaceDraftWithSourceJob = () => {
     if (!sourceJob) return;
@@ -269,7 +275,7 @@ export default function VacancyApplyPage() {
     if (!draftStateReady || !session) return;
     const snapshot: VacancyDraftState = {
       userId: session.user.id,
-      applicationDraft,
+      applicationDrafts,
       analysisEvidenceCount,
       linkedSourceJobId,
       needsReExtraction,
@@ -288,13 +294,17 @@ export default function VacancyApplyPage() {
       analysisProfileFingerprint: analysisProfileFingerprintValue,
       analysisSchemaVersion: ANALYSIS_SCHEMA_VERSION,
     };
-    const hasWork = vacancyText.trim() || eligibility.trim() || essential.trim() || desirable.trim() || trainable.trim() || practical.trim() || extractedItems.length > 0 || analysis;
+    const hasWork = vacancyText.trim() || eligibility.trim() || essential.trim() || desirable.trim() || trainable.trim() || practical.trim() || extractedItems.length > 0 || analysis || Object.keys(applicationDrafts).length;
     if (!hasWork) {
       window.sessionStorage.removeItem(VACANCY_DRAFT_KEY);
       return;
     }
-    window.sessionStorage.setItem(VACANCY_DRAFT_KEY, JSON.stringify(snapshot));
-  }, [draftStateReady, session, applicationDraft, analysisEvidenceCount, vacancyText, eligibility, eligibilityAnswers, essential, desirable, trainable, practical, extractedItems, extractionProvider, analysis, analysisEvidenceFingerprint, analysisInputFingerprintValue, analysisProfileFingerprintValue, linkedSourceJobId, needsReExtraction]);
+    try {
+      window.sessionStorage.setItem(VACANCY_DRAFT_KEY, JSON.stringify(snapshot));
+    } catch {
+      setMessage('This tab could not save your application for recovery. Copy your edited drafts before leaving.');
+    }
+  }, [draftStateReady, session, applicationDrafts, analysisEvidenceCount, vacancyText, eligibility, eligibilityAnswers, essential, desirable, trainable, practical, extractedItems, extractionProvider, analysis, analysisEvidenceFingerprint, analysisInputFingerprintValue, analysisProfileFingerprintValue, linkedSourceJobId, needsReExtraction]);
 
   useEffect(() => {
     if (!isSupabaseConfigured()) {
@@ -315,6 +325,13 @@ export default function VacancyApplyPage() {
       const request = ++evidenceRequest;
       const isCurrent = () => active && request === evidenceRequest
         && sessionUserIdRef.current === nextSession.user.id;
+      // Freeze both writers before any asynchronous refresh can commit.
+      analysisGenerationRef.current.invalidate();
+      draftGenerationRef.current.invalidate();
+      setAnalysing(false);
+      setMessage((current) => current === ANALYSIS_PENDING
+        ? null
+        : current);
       setEvidenceStatus('loading');
 
       const [bank, profile] = await Promise.allSettled([
@@ -382,6 +399,10 @@ export default function VacancyApplyPage() {
         setSession(nextSession);
         return;
       }
+      ++evidenceRequest;
+      analysisGenerationRef.current.invalidate();
+      draftGenerationRef.current.invalidate();
+      setAnalysing(false);
       sessionUserIdRef.current = nextUserId;
       setSession(nextSession);
       setDraftStateReady(false);
@@ -424,6 +445,8 @@ export default function VacancyApplyPage() {
 
     return () => {
       active = false;
+      analysisGenerationRef.current.invalidate();
+      draftGenerationRef.current.invalidate();
       refreshEvidenceRef.current = () => {};
       window.removeEventListener('focus', refreshEvidence);
       document.removeEventListener('visibilitychange', refreshEvidence);
@@ -486,6 +509,7 @@ export default function VacancyApplyPage() {
 
     setExtracting(true);
     analysisGenerationRef.current.invalidate();
+    draftGenerationRef.current.invalidate();
     setAnalysing(false);
     setAnalysis(null);
     setAnalysisEvidenceFingerprint(null);
@@ -559,10 +583,6 @@ export default function VacancyApplyPage() {
       setMessage('Please choose Yes, No or Not sure for every mandatory requirement first.');
       return false;
     }
-    const generation = analysisGenerationRef.current.begin();
-    const activeSession = await currentSession();
-    if (!activeSession || !analysisGenerationRef.current.isCurrent(generation)) return false;
-
     const requirements: Requirement[] = [
       ...lines(eligibility).map((text) => ({
         text,
@@ -579,16 +599,20 @@ export default function VacancyApplyPage() {
       return false;
     }
 
+    const generation = analysisGenerationRef.current.begin();
+    draftGenerationRef.current.invalidate();
     setAnalysing(true);
-    setMessage('Analysing your evidence and CV profile against the vacancy…');
+    setMessage(ANALYSIS_PENDING);
     try {
+      const activeSession = await currentSession();
+      if (!activeSession || !analysisGenerationRef.current.isCurrent(generation)) return false;
       const currentProfile = profileRefreshFailed ? null : candidateProfile;
       const result = await analyseVacancy(activeSession, requirements, evidence, lines(practical), currentProfile);
       if (!analysisGenerationRef.current.isCurrent(generation)) return false;
       setAnalysis(result);
       setAnalysisEvidenceCount(evidence.length);
-      setAnalysisEvidenceFingerprint(evidenceFingerprint(evidence));
-      setAnalysisInputFingerprintValue(analysisInputFingerprint(eligibility, eligibilityAnswers, essential, desirable, trainable, practical));
+      setAnalysisEvidenceFingerprint(currentEvidenceFingerprint);
+      setAnalysisInputFingerprintValue(currentInputFingerprint);
       setAnalysisProfileFingerprintValue(candidateProfileFingerprint(currentProfile));
       setActiveStage((stage) => stage === 4 ? 4 : 3);
       setMessage(null);
@@ -603,20 +627,32 @@ export default function VacancyApplyPage() {
     }
   };
 
+  const currentInputFingerprint = analysisInputFingerprint(
+    eligibility, eligibilityAnswers, essential, desirable, trainable, practical,
+  );
+  const currentEvidenceFingerprint = useMemo(() => evidenceFingerprint(evidence), [evidence]);
+
+  useLayoutEffect(() => {
+    analysisGenerationRef.current.invalidate();
+    draftGenerationRef.current.invalidate();
+    setAnalysing(false);
+    setMessage((current) => current === ANALYSIS_PENDING
+      ? null
+      : current);
+  }, [currentInputFingerprint]);
+
   useEffect(() => {
-    if (!analysis || !analysisInputFingerprintValue) return;
-    if (analysisInputFingerprintValue !== analysisInputFingerprint(eligibility, eligibilityAnswers, essential, desirable, trainable, practical)) {
-      setAnalysis(null);
-      setAnalysisEvidenceFingerprint(null);
-      setAnalysisInputFingerprintValue(null);
-      setAnalysisProfileFingerprintValue(null);
-    }
-  }, [analysis, analysisInputFingerprintValue, eligibility, eligibilityAnswers, essential, desirable, trainable, practical]);
+    if (!analysis || analysisInputFingerprintValue === currentInputFingerprint) return;
+    setAnalysis(null);
+    setAnalysisEvidenceFingerprint(null);
+    setAnalysisInputFingerprintValue(null);
+    setAnalysisProfileFingerprintValue(null);
+  }, [analysis, analysisInputFingerprintValue, currentInputFingerprint]);
 
   const analysisStale = Boolean(analysis && (
     evidenceStatus !== 'ready'
-    || analysisEvidenceFingerprint !== evidenceFingerprint(evidence)
-    || analysisInputFingerprintValue !== analysisInputFingerprint(eligibility, eligibilityAnswers, essential, desirable, trainable, practical)
+    || analysisEvidenceFingerprint !== currentEvidenceFingerprint
+    || analysisInputFingerprintValue !== currentInputFingerprint
     || analysisProfileFingerprintValue !== candidateProfileFingerprint(profileRefreshFailed ? null : candidateProfile)
   ));
 
@@ -644,7 +680,7 @@ export default function VacancyApplyPage() {
     selectedJobPresent: Boolean(sourceJob),
     exactSourceMatch: sourceJobOwnsDraft,
     importedThisJob: sourceJobImportedToWorkspace,
-    hasSavedWork: Boolean(vacancyText.trim() || hasVacancyDetails || analysis),
+    hasSavedWork: Boolean(vacancyText.trim() || hasVacancyDetails || analysis || Object.keys(applicationDrafts).length),
   });
   const hasCriteriaForGuide = Boolean((hasVacancyDetails || showManualDetails) && !needsReExtraction);
   const hasAnalysisForGuide = Boolean(analysis && !needsReExtraction);
@@ -656,6 +692,7 @@ export default function VacancyApplyPage() {
     // Ignore any older extraction completing after a new edit.
     extractionGenerationRef.current.invalidate();
     analysisGenerationRef.current.invalidate();
+    draftGenerationRef.current.invalidate();
     setExtracting(false);
     setAnalysing(false);
     // Preserve the origin ID even if the text is edited in the same render.
@@ -1179,7 +1216,18 @@ export default function VacancyApplyPage() {
                 </div>
               </section>
             ) : (
-              session && <ApplicationDraftPanel key={session.user.id} session={session} analysis={analysis} evidence={evidence} vacancyText={vacancyText} draft={applicationDraft} setDraft={setApplicationDraft} analysisStale={analysisStale || analysing || needsReExtraction} originalAdvertUrl={sourceJobOwnsDraft ? sourceJob?.url : null} />
+              session && <ApplicationDraftPanel
+                key={session.user.id}
+                session={session}
+                analysis={analysis}
+                evidence={evidence}
+                vacancyText={vacancyText}
+                drafts={applicationDrafts}
+                saveDraft={(part, draft) => setApplicationDrafts((current) => ({ ...current, [part]: draft }))}
+                generation={draftGenerationRef.current}
+                analysisStale={analysisStale || analysing || needsReExtraction}
+                originalAdvertUrl={sourceJobOwnsDraft ? sourceJob?.url : null}
+              />
             )}
           </div>
         )}

@@ -91,7 +91,7 @@ def test_deterministic_builder_uses_supported_evidence_and_reports_gap(monkeypat
         "application_type": "statement_of_suitability",
         "word_limit": 500,
         "requirements": [
-            {"text": "Make evidence-based recommendations", "category": "essential", "match_strength": "strong", "evidence_ids": [card.id]},
+            {"text": "Make recommendations", "category": "essential", "match_strength": "strong", "evidence_ids": [card.id]},
             {"text": "Hold a specialist qualification", "category": "essential", "match_strength": "missing", "evidence_ids": []},
         ],
         "evidence_cards": [card.model_dump()],
@@ -124,7 +124,7 @@ def test_same_evidence_is_composed_once_for_multiple_requirements(monkeypatch):
         {"text": text, "category": "essential", "match_strength": "strong", "evidence_ids": [card.id]}
         for text in [
             "Analyse complex information",
-            "Assess operational risk",
+            "Assess operational risks",
             "Work with stakeholders",
             "Adapt to changing circumstances",
             "Explain recommendations clearly",
@@ -138,7 +138,10 @@ def test_same_evidence_is_composed_once_for_multiple_requirements(monkeypatch):
     assert len(data["paragraphs"]) == 1
     assert data["paragraphs"][0]["requirement_indices"] == list(range(6))
     assert data["word_count"] <= 500
-    assert all(item["status"] == "covered" for item in data["coverage"])
+    coverage_by_requirement = {item["requirement"]: item["status"] for item in data["coverage"]}
+    assert coverage_by_requirement["Assess operational risks"] == "covered"
+    assert coverage_by_requirement["Adapt to changing circumstances"] == "not-used"
+    assert coverage_by_requirement["Work with stakeholders"] == "not-used"
 
 
 def test_oversized_semantic_draft_falls_back_with_reason(monkeypatch):
@@ -148,7 +151,7 @@ def test_oversized_semantic_draft_falls_back_with_reason(monkeypatch):
     payload = {
         "job": {"title": "Operations Officer"},
         "word_limit": 500,
-        "requirements": [{"text": "Make evidence-based recommendations", "category": "essential", "match_strength": "strong", "evidence_ids": [card.id]}],
+        "requirements": [{"text": "Make recommendations", "category": "essential", "match_strength": "strong", "evidence_ids": [card.id]}],
         "evidence_cards": [card.model_dump()],
     }
     data = client.post("/application-builder", headers=HEADERS, json=payload).json()
@@ -161,17 +164,17 @@ def test_oversized_semantic_draft_falls_back_with_reason(monkeypatch):
 def test_successful_semantic_draft_has_no_fallback_reason(monkeypatch):
     card = evidence_card()
     paragraph = {
-        "text": "I assessed the available options and made a recommendation.",
+        "text": "I made the recommendation while final approval remained with the senior manager.",
         "requirement_indices": [0],
         "evidence_ids": [card.id],
-        "supporting_facts": [{"evidence_id": card.id, "field": "task", "text": card.task}],
+        "supporting_facts": [{"evidence_id": card.id, "field": "authority_context", "text": card.authority_context}],
         "grounding_status": "grounded",
     }
     monkeypatch.setattr("routes.application_builder.semantic_application_draft", lambda *args, **kwargs: ([paragraph], "ok"))
     payload = {
         "job": {"title": "Operations Officer"},
         "word_limit": 500,
-        "requirements": [{"text": "Make evidence-based recommendations", "category": "essential", "match_strength": "strong", "evidence_ids": [card.id]}],
+        "requirements": [{"text": "Make recommendations", "category": "essential", "match_strength": "strong", "evidence_ids": [card.id]}],
         "evidence_cards": [card.model_dump()],
     }
     data = client.post("/application-builder", headers=HEADERS, json=payload).json()
@@ -209,7 +212,7 @@ def test_cover_letter_fallback_respects_minimum_word_limit(monkeypatch):
         "word_limit": 100,
         "requirements": [
             {
-                "text": "Make evidence-based recommendations",
+                "text": "Make recommendations",
                 "category": "essential",
                 "match_strength": "strong",
                 "evidence_ids": [card.id],
@@ -232,7 +235,7 @@ def test_cover_letter_fallback_has_cover_letter_framing(monkeypatch):
         "word_limit": 500,
         "requirements": [
             {
-                "text": "Make evidence-based recommendations",
+                "text": "Make recommendations",
                 "category": "essential",
                 "match_strength": "strong",
                 "evidence_ids": [card.id],
@@ -278,7 +281,7 @@ def test_fallback_warning_list_is_bounded_and_source_benefits_excluded(monkeypat
     monkeypatch.setattr("routes.application_builder.semantic_application_draft", lambda *a, **k: (None, "no_api_key"))
     card = evidence_card()
     requirements = [
-        {"text": "Make evidence-based recommendations", "category": "essential", "match_strength": "strong", "evidence_ids": [card.id]},
+        {"text": "Make recommendations", "category": "essential", "match_strength": "strong", "evidence_ids": [card.id]},
         *[
             {"text": f"Demonstrate specialist skill {i}", "category": "essential", "match_strength": "missing", "evidence_ids": []}
             for i in range(15)
@@ -325,7 +328,7 @@ def test_semantic_cover_letter_frames_and_cleans_internal_card_titles(monkeypatc
         "job": {"title": "Receptionist", "organisation": "Example School"},
         "application_type": "cover_letter", "word_limit": 100,
         "requirements": [
-            {"text": "Organise workloads", "match_strength": "strong", "evidence_ids": [card.id]},
+            {"text": "Assess operational risks", "match_strength": "strong", "evidence_ids": [card.id]},
             {"text": "Communicate effectively", "match_strength": "partial", "evidence_ids": [card.id]},
         ],
         "evidence_cards": [card.model_dump()],
@@ -444,3 +447,52 @@ def test_closing_only_fallback_is_not_an_application(monkeypatch):
     assert result["can_generate"] is False
     assert result["draft"] == ""
     assert result["coverage"][0]["status"] == "not-used"
+
+
+def test_omitted_action_cannot_make_a_criterion_covered(monkeypatch):
+    monkeypatch.setattr("routes.application_builder.semantic_application_draft", lambda *a, **k: (None, "offline"))
+    precise_action = "I verified inventory records by " + "reviewing each signed shipment document " * 25
+    data = client.post("/application-builder", headers=HEADERS, json={
+        "job": {"title": "Dispatch Assistant"}, "word_limit": 100,
+        "requirements": [
+            {"text": "Telephone manner", "match_strength": "strong", "evidence_ids": ["dispatch"]},
+            {"text": "Verify inventory records", "match_strength": "strong", "evidence_ids": ["dispatch"]},
+        ],
+        "evidence_cards": [{
+            "id": "dispatch", "task": "I needed to verify inventory records and keep the dispatch desk running.",
+            "actions": ["I answered incoming telephone enquiries.", precise_action],
+            "outcome": "Callers received their dispatch updates.",
+        }],
+    }).json()
+    assert data["can_generate"]
+    assert "answered incoming telephone enquiries" in data["draft"]
+    assert "verified inventory records" not in data["draft"]
+    assert [row["status"] for row in data["coverage"]] == ["covered", "not-used"]
+    assert all(fact["text"] != precise_action.strip() for fact in data["paragraphs"][0]["supporting_facts"])
+
+
+def test_semantic_metadata_does_not_cover_uncited_substance_in_prose(monkeypatch):
+    card = evidence_card().model_copy(update={"actions": [
+        "I assessed operational risks before the shift changed.",
+        "I briefed delivery drivers about alternative loading bays.",
+    ]})
+    paragraph = {
+        "text": card.actions[0],
+        "requirement_indices": [0, 1],
+        "evidence_ids": [card.id],
+        "supporting_facts": [{"evidence_id": card.id, "field": "actions", "text": text}
+                             for text in card.actions],
+        "grounding_status": "grounded",
+    }
+    monkeypatch.setattr("routes.application_builder.semantic_application_draft", lambda *a, **k: ([paragraph], "ok"))
+    data = client.post("/application-builder", headers=HEADERS, json={
+        "job": {"title": "Dispatch Assistant"},
+        "requirements": [
+            {"text": "Assess operational risks", "match_strength": "strong", "evidence_ids": [card.id]},
+            {"text": "Brief delivery drivers", "match_strength": "strong", "evidence_ids": [card.id]},
+        ],
+        "evidence_cards": [card.model_dump()],
+    }).json()
+    assert data["provider"] == "openai-grounded-v1"
+    assert [row["status"] for row in data["coverage"]] == ["covered", "not-used"]
+    assert "delivery drivers" not in data["draft"]

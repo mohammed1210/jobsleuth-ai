@@ -124,9 +124,11 @@ def _semantic_quality_gate(paragraphs: list[dict[str, Any]], requirements: list[
     strong = {index for index, requirement in enumerate(requirements)
               if requirement.category == "essential" and requirement.match_strength == "strong"
               and any(eid in cards_by_id for eid in requirement.evidence_ids)}
-    covered = {index for paragraph in paragraphs if not _framing_only(paragraph["text"])
-               for index in paragraph["requirement_indices"]}
-    if len(strong) >= 2 and len(strong & covered) * 2 < len(strong):
+    covered = {
+        index for index, item in enumerate(coverage(requirements, paragraphs, exact_prose=False))
+        if item["status"] == "covered"
+    }
+    if strong and len(strong & covered) * 2 < len(strong):
         return "semantic_insufficient_strong_coverage"
     return None
 
@@ -257,7 +259,7 @@ async def build_application(
         ]
         provider = "deterministic-grounded-v2"
 
-    requirement_coverage = coverage(requirements, paragraphs)
+    requirement_coverage = coverage(requirements, paragraphs, exact_prose=fallback_used)
     draft = _compose_draft(paragraphs)
     if draft and fallback_used and request.application_type == "cover_letter":
         draft = _frame_cover_letter(draft, cover_letter_intro, cover_letter_closing, request.word_limit)

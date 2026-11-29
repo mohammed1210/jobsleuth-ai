@@ -31,6 +31,33 @@ The matrix has ten criterion families or contexts with five location variants ea
 
 The Playwright journey uses the actual Next.js UI with mocked network responses and synthetic identities. It verifies extraction through drafting, stale evidence, explicit reanalysis, failed regeneration, restoration and account boundaries. It does not establish database isolation. Existing account-scoped backend tests run with synthetic dependencies. The existing Backend CI workflow is configured to run fresh-project database checks. This workspace has no Docker runtime for the fresh-project check.
 
-## Optional live evaluation
+## 2026-11-29 · Assignment 001 Phase 2
 
-After approval for API costs, supply a dedicated evaluation key through `JOBSLEUTH_EVAL_OPENAI_API_KEY` and run `python -m backend.scripts.evaluate_application_engine --allow-live-api --sector 2`. This mounts only the analysis and draft routes, uses synthetic fixtures, and evaluates one advert against two candidates. The report includes actual providers so a fallback cannot be mistaken for a model result. The opt-in guard was tested without a key. No live model was called.
+- Addressed the four findings on PR #126. The existing owner-bound vacancy session now stores an independent text and successful audit record for every advertised component. Attempts that fail surface their own warnings. Recovered deterministic excerpts keep their provider, limitations, word limit and original coverage. Earlier text-only snapshots remain available with unknown provenance.
+- Analysis and generation share the existing request-generation pattern at workspace boundaries. Evidence/CV refresh and owner changes revoke pending work before loading scoped records. Advert and criteria changes revoke analysis. Section, settings, analysis and evidence changes revoke generation. The previous successful draft remains visible, with a warning when its cited evidence has changed. The browser journey exercises deliberately delayed responses and checks the resulting state.
+- Coverage now checks completed source facts used in the final prose and their linkage to the criterion. The deterministic writer fits whole facts, prioritises actions and outcomes, and carries only the selected facts into its audit. Semantic coverage uses conservative sentence-level corroboration, with an explicit check for negation changes. This supports an auditable binary status but does not establish semantic entailment.
+- Kept extraction, matching and drafting as separate steps with explicit contracts. The scenario report scores each boundary independently. The next architecture improvement should carry per-criterion action/outcome spans from analysis into both writers so the planner can allocate word budget across criterion-specific evidence. That would also enable a later entailment check without growing a list of role-specific text rules.
+
+## Phase 2 benchmark scorecard
+
+Run `python -m pytest -qs backend/tests/test_application_prose_benchmark.py`. Six hand-authored multi-essential vacancies cover healthcare, housing, Civil Service, libraries, logistics and primary education, from entry to senior roles. Each has three supported essential criteria and one unsupported specialist requirement. Each vacancy is analysed with both eligible and ineligible answers. The writer is evaluated with both the actual analyser mappings and labelled reference mappings. Two additional controlled probes force the writer to omit an evidence action while still claiming its criterion in metadata. The same fixtures ran on Phase 1 head `a7c4fa4` and Phase 2.
+
+| Measure | Phase 1 head | Phase 2 |
+| --- | ---: | ---: |
+| Multi-essential vacancy extraction | 6/6 | 6/6 |
+| Correct top evidence | 18/18 | 18/18 |
+| Supported criteria rated strong in offline analysis | 9/18 | 9/18 |
+| Final prose with labelled evidence markers using actual analysis | 14/18 | 14/18 |
+| Covered audit entries using actual analysis | 8/18 | 8/18 |
+| Final prose with labelled evidence markers using reference mappings | 18/18 | 18/18 |
+| Covered audit entries using reference mappings | 18/18 metadata claims | 15/18 prose-corroborated |
+| Omitted criteria incorrectly marked covered in controlled probes | 2/2 | 0/2 |
+| Eligibility decision errors | 0/12 | 0/12 |
+| Unsupported essentials marked covered in reference drafts | 0/6 | 0/6 |
+| Authored prohibited claims found in reference drafts | 0/6 | 0/6 |
+
+The earlier 100-pairing benchmark retains 50/50 supported essential coverage. The six-vacancy benchmark uses deterministic extraction and analysis with semantic services disabled. Its exact action/outcome markers are authored independently from the returned metadata. The 15/18 reference-audit count reflects a more conservative audit and exposes unverifiable paraphrases or abstract wording. The real analysis-to-prose pass is 14/18 (78%), below the 90% programme goal. Strong evidence calibration for compound deadlines, people management and domain-specific actions remains the clearest measured gap. The controlled probes and provider mocks cover omissions and known claims. They do not measure the universe of possible fabrications.
+
+Playwright tests the real UI against mocked services, including a full cover-letter body, a supporting statement, two independently scored Civil Service behaviours, a CV upload, a cross-tab Evidence Bank edit, a late draft, late analyses after refresh and an advert edit, a late old-account evidence response, and a sign-out. Reload and vacancy switching are exercised alongside failed draft regeneration and fallback restoration.
+
+The [live writer evaluation plan](LIVE_APPLICATION_EVALUATION.md) documents the bounded comparison, budget and professional quality rubric.
