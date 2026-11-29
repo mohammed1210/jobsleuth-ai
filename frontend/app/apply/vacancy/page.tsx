@@ -23,10 +23,9 @@ import { APPLY_STAGES, canOpenApplyStage, hasUnresolvedJobSwitch, isImportedAdve
 const lines = (value: string) => value.split('\n').map((item) => item.trim()).filter(Boolean);
 const VACANCY_DRAFT_KEY = 'jobsleuth.apply.vacancyDraft.v2';
 const EVIDENCE_TARGET_KEY = 'jobsleuth.evidence.target.v1';
-const EVIDENCE_REANALYSE_KEY = 'jobsleuth.evidence.reanalyse.v1';
 const ANALYSIS_SCHEMA_VERSION = 4;
 
-const evidenceFingerprint = (cards: EvidenceCard[]) => JSON.stringify(cards);
+const evidenceFingerprint = (cards: EvidenceCard[]) => JSON.stringify([...cards].sort((a, b) => a.id.localeCompare(b.id)));
 const candidateProfileFingerprint = (profile: CandidateProfile | null) => JSON.stringify(profile ? { summary: profile.summary, skills: profile.skills, experience: profile.experience, qualifications: profile.qualifications, updated_at: profile.updated_at } : null);
 type EligibilityAnswer = 'yes' | 'no' | 'unsure';
 
@@ -65,6 +64,8 @@ type VacancyDraftState = {
   analysisProfileFingerprint: string | null;
   eligibilityAnswers: Record<string, EligibilityAnswer>;
   analysisSchemaVersion: number;
+  applicationDraft: string;
+  analysisEvidenceCount: number | null;
 };
 
 export default function VacancyApplyPage() {
@@ -72,6 +73,11 @@ export default function VacancyApplyPage() {
   const [session, setSession] = useState<Session | null>(null);
   const [evidence, setEvidence] = useState<EvidenceCard[]>([]);
   const [candidateProfile, setCandidateProfile] = useState<CandidateProfile | null>(null);
+  const [applicationDraft, setApplicationDraft] = useState('');
+  const [analysisEvidenceCount, setAnalysisEvidenceCount] = useState<number | null>(null);
+  const [evidenceStatus, setEvidenceStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const refreshEvidenceRef = useRef<() => void>(() => {});
+  const [profileRefreshFailed, setProfileRefreshFailed] = useState(false);
   const [candidateProfileLoaded, setCandidateProfileLoaded] = useState(false);
   const [vacancyText, setVacancyText] = useState('');
   const [eligibility, setEligibility] = useState('');
@@ -88,9 +94,9 @@ export default function VacancyApplyPage() {
   const [analysisEvidenceFingerprint, setAnalysisEvidenceFingerprint] = useState<string | null>(null);
   const [analysisInputFingerprintValue, setAnalysisInputFingerprintValue] = useState<string | null>(null);
   const [analysisProfileFingerprintValue, setAnalysisProfileFingerprintValue] = useState<string | null>(null);
-  const [analysisValidated, setAnalysisValidated] = useState(false);
   const sessionUserIdRef = useRef<string | null>(null);
   const extractionGenerationRef = useRef(createExtractionGate());
+  const analysisGenerationRef = useRef(createExtractionGate());
   const [message, setMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [draftStateReady, setDraftStateReady] = useState(false);
@@ -147,11 +153,16 @@ export default function VacancyApplyPage() {
   const clearDraftFields = () => {
     setActiveStage(1);
     setBuilderVisited(false);
+    stageRestoreRef.current = false;
     setContinueExistingDraft(false);
     // Discard any in-flight response for a previous vacancy or user.
     extractionGenerationRef.current.invalidate();
+    analysisGenerationRef.current.invalidate();
     setExtracting(false);
+    setAnalysing(false);
     setVacancyText('');
+    setApplicationDraft('');
+    setAnalysisEvidenceCount(null);
     setEligibility('');
     setEligibilityAnswers({});
     setEssential('');
@@ -164,7 +175,6 @@ export default function VacancyApplyPage() {
     setAnalysisEvidenceFingerprint(null);
     setAnalysisInputFingerprintValue(null);
     setAnalysisProfileFingerprintValue(null);
-    setAnalysisValidated(false);
     setShowManualDetails(false);
     setRequirementsEditorOpen(null);
     setSourceJobLoadedIntoDraft(false);
@@ -182,6 +192,8 @@ export default function VacancyApplyPage() {
         clearDraftFields();
         return;
       }
+      setApplicationDraft(typeof saved.applicationDraft === 'string' ? saved.applicationDraft : '');
+      setAnalysisEvidenceCount(typeof saved.analysisEvidenceCount === 'number' ? saved.analysisEvidenceCount : null);
       if (typeof saved.vacancyText === 'string') setVacancyText(saved.vacancyText);
       setLinkedSourceJobId(Number.isSafeInteger(saved.linkedSourceJobId) && (saved.linkedSourceJobId ?? 0) > 0 ? saved.linkedSourceJobId! : null);
       setNeedsReExtraction(saved.needsReExtraction === true || (
@@ -214,13 +226,11 @@ export default function VacancyApplyPage() {
         setAnalysisProfileFingerprintValue(
           typeof saved.analysisProfileFingerprint === 'string' ? saved.analysisProfileFingerprint : null,
         );
-        setAnalysisValidated(false);
       } else if (saved.analysis) {
         setAnalysis(null);
         setAnalysisEvidenceFingerprint(null);
         setAnalysisInputFingerprintValue(null);
         setAnalysisProfileFingerprintValue(null);
-        setAnalysisValidated(false);
       }
     } catch {
       window.sessionStorage.removeItem(VACANCY_DRAFT_KEY);
@@ -259,6 +269,8 @@ export default function VacancyApplyPage() {
     if (!draftStateReady || !session) return;
     const snapshot: VacancyDraftState = {
       userId: session.user.id,
+      applicationDraft,
+      analysisEvidenceCount,
       linkedSourceJobId,
       needsReExtraction,
       vacancyText,
@@ -282,7 +294,7 @@ export default function VacancyApplyPage() {
       return;
     }
     window.sessionStorage.setItem(VACANCY_DRAFT_KEY, JSON.stringify(snapshot));
-  }, [draftStateReady, session, vacancyText, eligibility, eligibilityAnswers, essential, desirable, trainable, practical, extractedItems, extractionProvider, analysis, analysisEvidenceFingerprint, analysisInputFingerprintValue, analysisProfileFingerprintValue, linkedSourceJobId, needsReExtraction]);
+  }, [draftStateReady, session, applicationDraft, analysisEvidenceCount, vacancyText, eligibility, eligibilityAnswers, essential, desirable, trainable, practical, extractedItems, extractionProvider, analysis, analysisEvidenceFingerprint, analysisInputFingerprintValue, analysisProfileFingerprintValue, linkedSourceJobId, needsReExtraction]);
 
   useEffect(() => {
     if (!isSupabaseConfigured()) {
@@ -295,94 +307,54 @@ export default function VacancyApplyPage() {
     const supabase = getSupabaseClient();
     let active = true;
 
+    let ownerSession: Session | null = null;
+    let evidenceRequest = 0;
+    let authChanged = false;
+
     const loadEvidenceForSession = async (nextSession: Session) => {
-      const requestedUserId = nextSession.user.id;
-      setCandidateProfileLoaded(false);
+      const request = ++evidenceRequest;
+      const isCurrent = () => active && request === evidenceRequest
+        && sessionUserIdRef.current === nextSession.user.id;
+      setEvidenceStatus('loading');
 
-      let nextEvidence: EvidenceCard[];
-      try {
-        nextEvidence = await fetchEvidence(nextSession);
-      } catch (error) {
-        if (active && sessionUserIdRef.current === requestedUserId) {
-          setEvidence([]);
-          setCandidateProfile(null);
-          setCandidateProfileLoaded(true);
-          setAnalysis(null);
-          setAnalysisEvidenceFingerprint(null);
-          setAnalysisInputFingerprintValue(null);
-          setAnalysisProfileFingerprintValue(null);
-          setAnalysisValidated(false);
-          setMessage(error instanceof Error ? error.message : 'Could not load your Evidence Bank.');
-        }
-        return;
+      const [bank, profile] = await Promise.allSettled([
+        fetchEvidence(nextSession),
+        fetchCandidateProfile(nextSession),
+      ]);
+      if (!isCurrent()) return;
+
+      if (bank.status === 'fulfilled') {
+        setEvidence(bank.value);
+        setEvidenceStatus('ready');
+      } else {
+        setEvidenceStatus('error');
       }
-
-      let nextProfile: CandidateProfile | null = null;
-      let profileAvailable = true;
-      try {
-        nextProfile = await fetchCandidateProfile(nextSession);
-      } catch {
-        profileAvailable = false;
+      setProfileRefreshFailed(profile.status === 'rejected');
+      if (profile.status === 'fulfilled') setCandidateProfile(profile.value);
+      if (profile.status === 'rejected') {
+        setMessage('Your CV profile could not be refreshed. Review your profile before relying on CV signals.');
       }
-
-      if (!active || sessionUserIdRef.current !== requestedUserId) return;
-
-      setEvidence(nextEvidence);
-      setCandidateProfile(nextProfile);
-      if (!profileAvailable) {
-        setMessage('Evidence Bank loaded, but your CV profile could not be loaded. Vacancy matching will continue without CV signals.');
-      }
-
-      try {
-        const raw = window.sessionStorage.getItem(VACANCY_DRAFT_KEY);
-        if (raw) {
-          const saved = JSON.parse(raw) as Partial<VacancyDraftState>;
-          if (saved.userId === requestedUserId && saved.analysis) {
-            const savedInputsFingerprint = analysisInputFingerprint(
-              typeof saved.eligibility === 'string' ? saved.eligibility : '',
-              saved.eligibilityAnswers && typeof saved.eligibilityAnswers === 'object'
-                ? saved.eligibilityAnswers as Record<string, EligibilityAnswer>
-                : {},
-              typeof saved.essential === 'string' ? saved.essential : '',
-              typeof saved.desirable === 'string' ? saved.desirable : '',
-              typeof saved.trainable === 'string' ? saved.trainable : '',
-              typeof saved.practical === 'string' ? saved.practical : '',
-            );
-            const evidenceStillMatches = saved.analysisEvidenceFingerprint === evidenceFingerprint(nextEvidence);
-            const inputsStillMatch = saved.analysisInputFingerprint === savedInputsFingerprint;
-            const profileStillMatches = profileAvailable
-              && saved.analysisProfileFingerprint === candidateProfileFingerprint(nextProfile);
-            if (!evidenceStillMatches || !inputsStillMatch || !profileStillMatches) {
-              setAnalysis(null);
-              setAnalysisEvidenceFingerprint(null);
-              setAnalysisInputFingerprintValue(null);
-              setAnalysisProfileFingerprintValue(null);
-              setAnalysisValidated(false);
-            } else {
-              setAnalysisValidated(true);
-            }
-          } else {
-            setAnalysisValidated(false);
-          }
-        }
-      } catch {
-        setAnalysis(null);
-        setAnalysisEvidenceFingerprint(null);
-        setAnalysisValidated(false);
-      }
-      // Only mark profile/evidence hydration complete after any saved
-      // assessment has been revalidated against those same records.
       setCandidateProfileLoaded(true);
     };
 
+    const refreshEvidence = () => {
+      if (ownerSession && document.visibilityState === 'visible') {
+        void loadEvidenceForSession(ownerSession);
+      }
+    };
+    refreshEvidenceRef.current = refreshEvidence;
+    window.addEventListener('focus', refreshEvidence);
+    document.addEventListener('visibilitychange', refreshEvidence);
+
     const load = async () => {
       const current = await getFreshSession();
-      if (!active) return;
+      if (!active || authChanged) return;
+      ownerSession = current;
       sessionUserIdRef.current = current?.user.id ?? null;
       setSession(current);
       if (current) {
         restoreDraftForUser(current.user.id);
-        await loadEvidenceForSession(current);
+        void loadEvidenceForSession(current);
       } else {
         window.sessionStorage.removeItem(VACANCY_DRAFT_KEY);
         clearDraftFields();
@@ -390,7 +362,6 @@ export default function VacancyApplyPage() {
         setCandidateProfile(null);
         setCandidateProfileLoaded(true);
       }
-      if (!active) return;
       setDraftStateReady(true);
       setLoading(false);
     };
@@ -402,6 +373,9 @@ export default function VacancyApplyPage() {
       // Supabase may emit SIGNED_IN on tab focus and TOKEN_REFRESHED
       // during a slow draft request. Neither changes the evidence owner.
       // Keep the builder mounted and its local edits/in-flight result intact.
+      if (event === 'INITIAL_SESSION') return;
+      authChanged = true;
+      ownerSession = nextSession;
       const previousUserId = sessionUserIdRef.current;
       const nextUserId = nextSession?.user.id ?? null;
       if (preserveVacancySession(event, previousUserId, nextUserId)) {
@@ -412,6 +386,7 @@ export default function VacancyApplyPage() {
       setSession(nextSession);
       setDraftStateReady(false);
       setCandidateProfileLoaded(false);
+      setLoading(false);
 
       if (!nextSession) {
         window.sessionStorage.removeItem(VACANCY_DRAFT_KEY);
@@ -442,20 +417,23 @@ export default function VacancyApplyPage() {
       }
 
       setEvidence([]);
+      setCandidateProfile(null);
       void loadEvidenceForSession(nextSession);
       setDraftStateReady(true);
     });
 
     return () => {
       active = false;
+      refreshEvidenceRef.current = () => {};
+      window.removeEventListener('focus', refreshEvidence);
+      document.removeEventListener('visibilitychange', refreshEvidence);
       authListener.subscription.unsubscribe();
     };
   }, []);
 
   const currentSession = async () => {
     const fresh = await getFreshSession();
-    sessionUserIdRef.current = fresh?.user.id ?? null;
-    setSession(fresh);
+    if (fresh && fresh.user.id !== sessionUserIdRef.current) return null;
     if (!fresh) setMessage('Your session has expired. Sign in again to continue.');
     return fresh;
   };
@@ -507,10 +485,11 @@ export default function VacancyApplyPage() {
     }
 
     setExtracting(true);
+    analysisGenerationRef.current.invalidate();
+    setAnalysing(false);
     setAnalysis(null);
     setAnalysisEvidenceFingerprint(null);
     setAnalysisInputFingerprintValue(null);
-    setAnalysisValidated(false);
     setMessage(null);
     try {
       const result = await extractVacancyIntelligence(activeSession, vacancyText);
@@ -571,6 +550,7 @@ export default function VacancyApplyPage() {
   };
 
   const analyse = async () => {
+    if (evidenceStatus !== 'ready' || analysing || !draftStateReady) return false;
     if (needsReExtraction) {
       setMessage('The advert was edited. Return to Your job and read the updated advert before checking your match.');
       return false;
@@ -579,8 +559,9 @@ export default function VacancyApplyPage() {
       setMessage('Please choose Yes, No or Not sure for every mandatory requirement first.');
       return false;
     }
+    const generation = analysisGenerationRef.current.begin();
     const activeSession = await currentSession();
-    if (!activeSession) return;
+    if (!activeSession || !analysisGenerationRef.current.isCurrent(generation)) return false;
 
     const requirements: Requirement[] = [
       ...lines(eligibility).map((text) => ({
@@ -599,60 +580,28 @@ export default function VacancyApplyPage() {
     }
 
     setAnalysing(true);
-    setAnalysis(null);
-    setAnalysisEvidenceFingerprint(null);
-    setAnalysisInputFingerprintValue(null);
-    setAnalysisProfileFingerprintValue(null);
-    setAnalysisValidated(false);
     setMessage('Analysing your evidence and CV profile against the vacancy…');
     try {
-      const result = await analyseVacancy(activeSession, requirements, evidence, lines(practical), candidateProfile);
-      if (sessionUserIdRef.current !== activeSession.user.id) return;
+      const currentProfile = profileRefreshFailed ? null : candidateProfile;
+      const result = await analyseVacancy(activeSession, requirements, evidence, lines(practical), currentProfile);
+      if (!analysisGenerationRef.current.isCurrent(generation)) return false;
       setAnalysis(result);
+      setAnalysisEvidenceCount(evidence.length);
       setAnalysisEvidenceFingerprint(evidenceFingerprint(evidence));
       setAnalysisInputFingerprintValue(analysisInputFingerprint(eligibility, eligibilityAnswers, essential, desirable, trainable, practical));
-      setAnalysisProfileFingerprintValue(candidateProfileFingerprint(candidateProfile));
-      setAnalysisValidated(true);
-      setActiveStage(3);
+      setAnalysisProfileFingerprintValue(candidateProfileFingerprint(currentProfile));
+      setActiveStage((stage) => stage === 4 ? 4 : 3);
       setMessage(null);
       return true;
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Vacancy analysis failed.');
+      if (analysisGenerationRef.current.isCurrent(generation)) {
+        setMessage(error instanceof Error ? error.message : 'Vacancy analysis failed.');
+      }
       return false;
     } finally {
-      setAnalysing(false);
+      if (analysisGenerationRef.current.isCurrent(generation)) setAnalysing(false);
     }
   };
-
-  useEffect(() => {
-    if (!session || !draftStateReady || !candidateProfileLoaded || analysing) return;
-
-    let pending: { userId?: string; requirement?: string } | null = null;
-    try {
-      const raw = window.sessionStorage.getItem(EVIDENCE_REANALYSE_KEY);
-      if (!raw) return;
-      pending = JSON.parse(raw) as { userId?: string; requirement?: string };
-    } catch {
-      window.sessionStorage.removeItem(EVIDENCE_REANALYSE_KEY);
-      return;
-    }
-
-    if (pending?.userId !== session.user.id) {
-      window.sessionStorage.removeItem(EVIDENCE_REANALYSE_KEY);
-      return;
-    }
-
-    window.sessionStorage.removeItem(EVIDENCE_REANALYSE_KEY);
-    const requirement = pending.requirement || 'the strengthened criterion';
-    setMessage(`Evidence saved. Re-analysing your fit for “${requirement}”…`);
-
-    void (async () => {
-      const ok = await analyse();
-      if (ok) {
-        setMessage(`Evidence saved and fit re-analysed for “${requirement}”.`);
-      }
-    })();
-  }, [session, draftStateReady, candidateProfileLoaded, analysing, evidence, candidateProfile, eligibility, eligibilityAnswers, essential, desirable, trainable, practical]);
 
   useEffect(() => {
     if (!analysis || !analysisInputFingerprintValue) return;
@@ -661,20 +610,15 @@ export default function VacancyApplyPage() {
       setAnalysisEvidenceFingerprint(null);
       setAnalysisInputFingerprintValue(null);
       setAnalysisProfileFingerprintValue(null);
-      setAnalysisValidated(false);
     }
   }, [analysis, analysisInputFingerprintValue, eligibility, eligibilityAnswers, essential, desirable, trainable, practical]);
 
-  useEffect(() => {
-    if (!analysis || analysisProfileFingerprintValue === null || !candidateProfileLoaded) return;
-    if (analysisProfileFingerprintValue !== candidateProfileFingerprint(candidateProfile)) {
-      setAnalysis(null);
-      setAnalysisEvidenceFingerprint(null);
-      setAnalysisInputFingerprintValue(null);
-      setAnalysisProfileFingerprintValue(null);
-      setAnalysisValidated(false);
-    }
-  }, [analysis, analysisProfileFingerprintValue, candidateProfile, candidateProfileLoaded]);
+  const analysisStale = Boolean(analysis && (
+    evidenceStatus !== 'ready'
+    || analysisEvidenceFingerprint !== evidenceFingerprint(evidence)
+    || analysisInputFingerprintValue !== analysisInputFingerprint(eligibility, eligibilityAnswers, essential, desirable, trainable, practical)
+    || analysisProfileFingerprintValue !== candidateProfileFingerprint(profileRefreshFailed ? null : candidateProfile)
+  ));
 
   const hasVacancyDetails = Boolean(
     eligibility.trim() || essential.trim() || desirable.trim() || trainable.trim() || practical.trim() || extractedItems.length,
@@ -703,7 +647,7 @@ export default function VacancyApplyPage() {
     hasSavedWork: Boolean(vacancyText.trim() || hasVacancyDetails || analysis),
   });
   const hasCriteriaForGuide = Boolean((hasVacancyDetails || showManualDetails) && !needsReExtraction);
-  const hasAnalysisForGuide = Boolean(analysis && analysisValidated && !needsReExtraction);
+  const hasAnalysisForGuide = Boolean(analysis && !needsReExtraction);
   const unansweredEligibility = unansweredMandatoryQuestions(lines(eligibility), eligibilityAnswers);
   const guideProgress = { hasCriteria: hasCriteriaForGuide, hasAnalysis: hasAnalysisForGuide };
 
@@ -711,7 +655,9 @@ export default function VacancyApplyPage() {
     if (nextText === vacancyText) return;
     // Ignore any older extraction completing after a new edit.
     extractionGenerationRef.current.invalidate();
+    analysisGenerationRef.current.invalidate();
     setExtracting(false);
+    setAnalysing(false);
     // Preserve the origin ID even if the text is edited in the same render.
     if (sourceJob && sourceJobOwnsDraft) setLinkedSourceJobId(sourceJob.id);
     setVacancyText(nextText);
@@ -787,6 +733,28 @@ export default function VacancyApplyPage() {
           </div>
           <Link href="/apply" className="btn-secondary px-4 py-2 text-sm">Evidence Bank</Link>
         </div>
+
+        {session && (
+          <section aria-label="Evidence Bank status" className="card p-4 text-sm">
+            <p role="status">
+              {evidenceStatus === 'ready' ? `${evidence.length} Evidence Bank ${evidence.length === 1 ? 'card' : 'cards'} loaded.`
+                : evidenceStatus === 'loading' ? 'Refreshing your Evidence Bank…'
+                : 'Your Evidence Bank could not be refreshed.'}
+              {analysis && analysisEvidenceCount !== null && ` Last analysis used ${analysisEvidenceCount} ${analysisEvidenceCount === 1 ? 'card' : 'cards'}.`}
+            </p>
+            {analysis && analysisStale && (
+              <p className="mt-2">This analysis may be out of date. Scores reflect the evidence available when it ran.</p>
+            )}
+            {evidenceStatus === 'error' && (
+              <button type="button" onClick={() => refreshEvidenceRef.current()} className="btn-secondary mt-2">Retry Evidence Bank refresh</button>
+            )}
+            {analysis && analysisStale && evidenceStatus === 'ready' && !needsReExtraction && (!sourceJobConflict || continueExistingDraft) && (
+              <button type="button" onClick={analyse} disabled={analysing} className="btn-secondary mt-2">
+                Reanalyse with updated evidence
+              </button>
+            )}
+          </section>
+        )}
 
         <nav aria-label="Application steps" className="rounded-2xl border border-gray-200 bg-white p-3 shadow-sm">
           <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -1059,7 +1027,7 @@ export default function VacancyApplyPage() {
                   </p>
                 )}
                 <button type="button" onClick={analyse}
-                  disabled={analysing || !hasAnalysableCriteria || unansweredEligibility.length > 0}
+                  disabled={analysing || evidenceStatus !== 'ready' || !hasAnalysableCriteria || unansweredEligibility.length > 0}
                   className="btn-primary disabled:cursor-not-allowed disabled:opacity-50">
                   {analysing ? 'Checking your experience…' : 'Show my match →'}
                 </button>
@@ -1076,7 +1044,7 @@ export default function VacancyApplyPage() {
           </details>
         )}
 
-        {analysis && analysisValidated && activeStage === 3 && (
+        {analysis && activeStage === 3 && (
             <section className="card p-6">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
@@ -1186,7 +1154,7 @@ export default function VacancyApplyPage() {
             </section>
         )}
 
-        {analysis && analysisValidated && (activeStage === 4 || builderVisited) && (
+        {analysis && (activeStage === 4 || builderVisited) && (
           <div className={activeStage === 4 ? 'space-y-4' : 'hidden'} aria-hidden={activeStage !== 4}>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <button type="button" onClick={() => openStage(3)} className="btn-secondary">← Back to my match</button>
@@ -1211,7 +1179,7 @@ export default function VacancyApplyPage() {
                 </div>
               </section>
             ) : (
-              session && <ApplicationDraftPanel session={session} analysis={analysis} evidence={evidence} vacancyText={vacancyText} originalAdvertUrl={sourceJobOwnsDraft ? sourceJob?.url : null} />
+              session && <ApplicationDraftPanel key={session.user.id} session={session} analysis={analysis} evidence={evidence} vacancyText={vacancyText} draft={applicationDraft} setDraft={setApplicationDraft} analysisStale={analysisStale || analysing || needsReExtraction} originalAdvertUrl={sourceJobOwnsDraft ? sourceJob?.url : null} />
             )}
           </div>
         )}

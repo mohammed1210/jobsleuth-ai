@@ -36,31 +36,54 @@ def _specialist_administration(requirement: str) -> bool:
         r"level\s+[1-9]|licen[cs]e)\b",
         requirement,
     )
-    return technical or credentials
+    # Only accept an explicitly offered, office-specific alternative. Keep
+    # credential and technical guards for the rest of the requirement.
+    equivalent = _match(
+        r"^\s*(?:an?\s+)?(?:level\s+[1-9]\s+)?"
+        r"(?:qualification|certificate|diploma)\s+in\s+(?:business\s+|office\s+)?"
+        r"administration\s*,?\s+or\s+equivalent\s+"
+        r"(?:administrative|clerical|office(?:\s+support)?)\s+experience\s*[.!]?$",
+        requirement,
+    )
+    return technical or (credentials and not equivalent)
 
 
 def _deadline_delivered(outcome: str) -> bool:
     """An explicit on-time result is required, not a nearby deadline word."""
+    modifier = r"(?:(?:the|an?|agreed|stated|set|final|submission|reporting|original|scheduled|\w+['’]s)\s+){0,4}"
+    cutoff = rf"(?:{modifier}deadline|(?:the\s+)?(?:midday|noon|cut.?off))s?\b"
     negative = (
-        _match(r"\b(?:after|past|beyond)\s+(?:the\s+)?(?:deadline|midday|cut.?off)\b", outcome)
+        _match(rf"\b(?:after|past|beyond)\s+{cutoff}", outcome)
         or _match(r"\b(?:missed|late|overdue|failed|not\s+met)\b.{0,45}\b(?:deadline|midday)\b", outcome)
         or _match(r"\bdeadlines?\b.{0,45}\b(?:missed|late|overdue|failed|not\s+met)\b", outcome)
     )
-    if negative:
+    if negative or _match(
+        r"\b(?:not|never|could not|couldn't|didn't|wasn't|weren't)\b[^.;]{0,60}"
+        r"\b(?:met|beat|complete\w*|deliver\w*|submit\w*|updat\w*|finish\w*|on\s+time)\b",
+        outcome,
+    ):
         return False
     if _match(r"\b(?:met|beat)\b(?:\s+\w+){0,6}\s+deadlines?\b", outcome):
         return True
     if _match(r"\bdeadlines?\s+(?:was|were)\s+met\b", outcome):
         return True
-    delivered = _match(
+    delivery = (
         r"\b(?:completed|delivered|submitted|updated|prepared|finished|"
-        r"provided|shared|available|sent)\b",
-        outcome,
+        r"provided|shared|available|sent)\b"
     )
-    return bool(delivered and (
-        _match(r"\b(?:by|before)\s+(?:the\s+)?(?:deadline|midday|noon)\b", outcome)
-        or _match(r"\bon\s+time\b", outcome)
-    ))
+    timing = rf"(?:\b(?:by|before)\s+{cutoff}|\bon\s+time\b)"
+    return any(
+        _match(delivery, clause) and _match(timing, clause)
+        and not _match(r"\b(?:planned|expected|due|scheduled|needed|intended|required|would|could)\s+to\b", clause)
+        for clause in re.split(r"[.;\n]", outcome)
+    )
+
+
+def _evidences_deadline_delivery(actions: str, outcome: str) -> bool:
+    return _candidate_verb(
+        actions,
+        r"prioriti[sz]\w*|updat\w*|deliver\w*|report\w*|plan\w*|complet\w*|submit\w*|met|meet",
+    ) and _deadline_delivered(outcome)
 
 
 def _handles_telephone_enquiries(actions: str) -> bool:
@@ -92,14 +115,21 @@ def _action_text(card: Any) -> str:
 def has_compound_accuracy_deadline_gap(requirement: str, card: Any) -> bool:
     """An accurate audit does not prove deadline delivery on its own."""
     if not (_match(r"\b(?:attention\s+to\s+detail|accurac\w*|accurat\w*)\b", requirement)
-            and _match(r"\b(?:deadlines?|timel\w*)\b", requirement)):
+            and _match(r"\b(?:deadlines?|time\s+pressure|timel\w*)\b", requirement)):
         return False
     actions = _action_text(card)
     outcome = str(getattr(card, "outcome", "") or "")
-    deadline_action = _candidate_verb(
-        actions, r"prioriti[sz]\w*|updat\w*|deliver\w*|report\w*|plan\w*|complet\w*|met|meet"
-    )
-    return not (deadline_action and _deadline_delivered(outcome))
+    return not _evidences_deadline_delivery(actions, outcome)
+
+
+def transferable_requirement_gaps(requirement: str, card: Any) -> list[str]:
+    gaps: list[str] = []
+    if has_compound_accuracy_deadline_gap(requirement, card):
+        gaps.append("What did you personally do to check accuracy, and what shows that you met the deadline?")
+    if has_telephone_requirement_gap(requirement, card):
+        gaps.append("Which telephone enquiries did you personally handle, and how did you respond?")
+    return gaps
+
 
 def transferable_action_support(requirement: str, card: Any) -> tuple[float, str] | None:
     """Return a cautious score floor and explanation for concrete actions.
@@ -140,8 +170,7 @@ def transferable_action_support(requirement: str, card: Any) -> tuple[float, str
         accurate = (_candidate_verb(actions, r"audit\w*|cross.check\w*|verif\w*|review\w*|correct\w*|identif\w*|reconcil\w*")
                     and _match(r"\b(?:record|document|discrepanc\w*|error|audit|detail|data|information)\w*\b", actions))
         deadline_requested = _match(r"\b(?:deadlines?|time\s+pressure|timel\w*)\b", requirement)
-        deadline = (_candidate_verb(actions, r"prioriti[sz]\w*|updat\w*|deliver\w*|report\w*|plan\w*|complet\w*|met|meet")
-                    and _deadline_delivered(outcome))
+        deadline = _evidences_deadline_delivery(actions, outcome)
         if accurate and (deadline or not deadline_requested):
             return 75.0, ("checking records carefully and delivering work on time"
                           if deadline else "checking and correcting records carefully")

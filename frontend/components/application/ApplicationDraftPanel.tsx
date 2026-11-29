@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import type { Session } from '@supabase/supabase-js';
 
@@ -16,7 +16,7 @@ import {
   type PilotFeedbackDraft,
 } from '@/lib/pilotFeedbackForm';
 
-type Props = { session: Session; analysis: VacancyAnalysis; evidence: EvidenceCard[]; vacancyText: string; originalAdvertUrl?: string | null };
+type Props = { session: Session; analysis: VacancyAnalysis; evidence: EvidenceCard[]; vacancyText: string; originalAdvertUrl?: string | null; draft: string; setDraft: (draft: string) => void; analysisStale: boolean };
 
 const EVIDENCE_TARGET_KEY = 'jobsleuth.evidence.target.v1';
 
@@ -29,7 +29,7 @@ const statusLabel: Record<string, string> = {
 
 const normalise = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
-export default function ApplicationDraftPanel({ session, analysis, evidence, vacancyText, originalAdvertUrl }: Props) {
+export default function ApplicationDraftPanel({ session, analysis, evidence, vacancyText, originalAdvertUrl, draft, setDraft, analysisStale }: Props) {
   const instructions = useMemo(() => detectApplicationInstructions(vacancyText), [vacancyText]);
   const [roleTitle, setRoleTitle] = useState('');
   const [organisation, setOrganisation] = useState('');
@@ -39,7 +39,8 @@ export default function ApplicationDraftPanel({ session, analysis, evidence, vac
   const [wordLimitEdited, setWordLimitEdited] = useState(false);
   const [draftAnyway, setDraftAnyway] = useState(false);
   const [result, setResult] = useState<ApplicationDraftResult | null>(null);
-  const [draft, setDraft] = useState('');
+  const requestVersion = useRef(0);
+  useEffect(() => () => { requestVersion.current++; }, [vacancyText, selectedPartId]);
   const [building, setBuilding] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [pilotFeedback, setPilotFeedback] = useState<PilotFeedbackDraft>(() => ({ ...EMPTY_PILOT_FEEDBACK }));
@@ -60,8 +61,8 @@ export default function ApplicationDraftPanel({ session, analysis, evidence, vac
     setWordLimitInput(String(first?.wordLimit ?? instructions.wordLimit ?? 500));
     setWordLimitEdited(false);
     setDraftAnyway(false);
+    setBuilding(false);
     setResult(null);
-    setDraft('');
   }, [instructions]);
 
   useEffect(() => {
@@ -76,8 +77,8 @@ export default function ApplicationDraftPanel({ session, analysis, evidence, vac
     setWordLimitInput(String(selectedPart.wordLimit ?? (selectedPart.kind === 'behaviour' ? 250 : instructions.wordLimit ?? 500)));
     setWordLimitEdited(false);
     setDraftAnyway(false);
+    setBuilding(false);
     setResult(null);
-    setDraft('');
     setMessage(null);
   }, [selectedPart?.id]);
 
@@ -156,6 +157,7 @@ export default function ApplicationDraftPanel({ session, analysis, evidence, vac
   }, [activeRequirements]);
 
   const build = async () => {
+    if (analysisStale || building) return;
     if (unmetEligibility.length) {
       setMessage('A mandatory eligibility requirement is marked not met. Review your answers and re-analyse before building this vacancy application.');
       return;
@@ -164,6 +166,8 @@ export default function ApplicationDraftPanel({ session, analysis, evidence, vac
       setMessage('Review the evidence-readiness warning first. Strengthen your Evidence Bank or explicitly choose to draft with current evidence.');
       return;
     }
+    if (draft && !window.confirm('Replace the current draft if generation succeeds?')) return;
+    const request = ++requestVersion.current;
     setBuilding(true); setMessage(null);
     try {
       const next = await buildApplication(session, {
@@ -174,13 +178,18 @@ export default function ApplicationDraftPanel({ session, analysis, evidence, vac
         requirements: activeRequirements,
         evidenceCards: evidence,
       });
+      if (request !== requestVersion.current) return;
       setFeedbackSaved(false);
       setPilotFeedback({ ...EMPTY_PILOT_FEEDBACK });
-      setResult(next); setDraft(next.draft);
+      setResult(next);
+      if (next.can_generate && next.draft.trim()) setDraft(next.draft);
       if (!next.can_generate) setMessage(next.warnings[0] || 'Not enough verified role-specific evidence to draft safely. Strengthen the Evidence Bank first.');
     } catch (error) {
+      if (request !== requestVersion.current) return;
       setMessage(error instanceof Error ? error.message : 'Application Builder could not generate a draft. Please try again.');
-    } finally { setBuilding(false); }
+    } finally {
+      if (request === requestVersion.current) setBuilding(false);
+    }
   };
 
   const prepareEvidenceTarget = () => {
@@ -355,13 +364,33 @@ export default function ApplicationDraftPanel({ session, analysis, evidence, vac
       </details>
 
       <div className="mt-5 flex flex-wrap items-center gap-3">
-        <button type="button" onClick={build} disabled={building || unmetEligibility.length > 0 || (readiness.needsStrengthening && !draftAnyway)} className="btn-primary disabled:cursor-not-allowed disabled:opacity-50">
+        <button type="button" onClick={build} disabled={building || analysisStale || unmetEligibility.length > 0 || (readiness.needsStrengthening && !draftAnyway)} className="btn-primary disabled:cursor-not-allowed disabled:opacity-50">
           {building ? 'Building evidence-backed draft…' : `Build ${selectedPart?.label ?? 'application'} draft`}
         </button>
         <span className="text-xs text-gray-500">{wordLimit} words · {wordLimitEdited ? 'your chosen working limit (check employer cap)' : instructions.wordLimitConfirmed ? 'advert text (verify)' : 'JobSleuth working default'}</span>
       </div>
 
       {message && <div className="mt-4 rounded-xl border bg-white px-4 py-3 text-sm text-gray-700">{message}</div>}
+
+      {(draft || result?.can_generate) && (
+          <div className="mt-6 border-t pt-6">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-semibold text-gray-900">
+                  {result?.provider.startsWith('deterministic-grounded')
+                    ? 'Editable evidence-based working draft'
+                    : `Editable application draft`}
+                </h3>
+                <p className="text-xs text-gray-500">Edit freely, then check the facts and relevance before submitting.</p>
+              </div>
+              <div className="flex items-center gap-3">
+                <span className="text-sm text-gray-600">{liveWordCount} / {wordLimit} words</span>
+                <button type="button" onClick={copyDraft} className="btn-secondary px-4 py-2 text-sm">Copy</button>
+              </div>
+            </div>
+            <textarea aria-label="Application draft" readOnly={building} value={draft} onChange={(e) => setDraft(e.target.value)} className="min-h-[22rem] w-full rounded-xl border px-4 py-3 leading-7" placeholder="A supported draft will appear here." />
+          </div>
+          )}
 
       {result && (
         <div className="mt-6 space-y-5 border-t pt-6">
@@ -378,26 +407,6 @@ export default function ApplicationDraftPanel({ session, analysis, evidence, vac
               This version assembles your recorded examples; it does not itself explain why they meet the
               advertised role, confirm professional qualifications or replace the employer's application instructions.
             </p>
-          )}
-
-          {result.can_generate && (
-          <div>
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="font-semibold text-gray-900">
-                  {result.provider.startsWith('deterministic-grounded')
-                    ? 'Editable evidence-based working draft'
-                    : `${selectedPart?.label ?? 'Editable'} draft`}
-                </h3>
-                <p className="text-xs text-gray-500">Edit freely, then check the facts and relevance before submitting.</p>
-              </div>
-              <div className="flex items-center gap-3">
-                <span className="text-sm text-gray-600">{liveWordCount} / {wordLimit} words</span>
-                <button type="button" onClick={copyDraft} className="btn-secondary px-4 py-2 text-sm">Copy</button>
-              </div>
-            </div>
-            <textarea value={draft} onChange={(e) => setDraft(e.target.value)} className="min-h-[22rem] w-full rounded-xl border px-4 py-3 leading-7" placeholder="A supported draft will appear here." />
-          </div>
           )}
 
           <details className="rounded-xl border bg-white">

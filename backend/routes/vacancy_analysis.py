@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 
 from lib.evidence_matching import (deterministic_match, has_personal_management_scope, has_school_setting_experience, rank_evidence, requires_personal_management_scope, requires_school_setting_experience)
 from lib.evidence_semantic_batch import semantic_assess_batch
-from lib.transferable_capabilities import has_compound_accuracy_deadline_gap, has_telephone_requirement_gap
+from lib.transferable_capabilities import transferable_requirement_gaps
 from routes.candidate_profile import CandidateProfileData
 from routes.saved_jobs import verify_supabase_user
 
@@ -351,11 +351,7 @@ async def vacancy_analysis(request: AnalysisRequest, authorization: str | None =
             # Broader semantic recall must not bypass the deterministic
             # safeguards for compound skills or thin evidence.
             if str(card.id) in semantic and assessment.get("strength") == "strong":
-                grounded_gaps = []
-                if has_compound_accuracy_deadline_gap(requirement.text, card):
-                    grounded_gaps.append("This example does not demonstrate accurate work delivered to a deadline.")
-                if has_telephone_requirement_gap(requirement.text, card):
-                    grounded_gaps.append("This example does not demonstrate handling telephone enquiries.")
+                grounded_gaps = transferable_requirement_gaps(requirement.text, card)
                 if not any(str(action).strip() for action in card.actions):
                     grounded_gaps.append("Personal actions are not recorded clearly enough.")
                 if not card.outcome.strip():

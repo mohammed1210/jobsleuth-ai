@@ -243,20 +243,24 @@ async def build_application(
         fallback_budget = request.word_limit
         if request.application_type == "cover_letter":
             framing_words = len(cover_letter_intro.split()) + len(cover_letter_closing.split())
-            fallback_budget = max(1, request.word_limit - framing_words)
+            if request.word_limit - framing_words >= 35:
+                fallback_budget -= framing_words
         paragraphs = deterministic_draft(
             requirements,
             cards_by_id,
             role_title,
             word_limit=fallback_budget,
         )
-        paragraphs = _normalise_paragraphs(paragraphs, cards_by_id)
+        paragraphs = [
+            paragraph for paragraph in _normalise_paragraphs(paragraphs, cards_by_id)
+            if not _framing_only(paragraph["text"])
+        ]
         provider = "deterministic-grounded-v2"
 
     requirement_coverage = coverage(requirements, paragraphs)
     draft = _compose_draft(paragraphs)
     if draft and fallback_used and request.application_type == "cover_letter":
-        draft = f"{cover_letter_intro}\n\n{draft}\n\n{cover_letter_closing}"
+        draft = _frame_cover_letter(draft, cover_letter_intro, cover_letter_closing, request.word_limit)
         provider = "deterministic-grounded-cover-letter-v1"
     elif draft and request.application_type == "cover_letter":
         draft = _frame_cover_letter(draft, cover_letter_intro, cover_letter_closing, request.word_limit)

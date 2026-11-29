@@ -222,7 +222,7 @@ def test_email_only_communication_cannot_prove_telephone_manner():
     )
     match = deterministic_match("Confident telephone manner and excellent communication skills", card)
     assert match["strength"] != "strong"
-    assert any("telephone enquiries" in gap for gap in match["gaps"])
+    assert any("telephone enquiries" in gap and gap.endswith("?") for gap in match["gaps"])
 
 
 def test_missing_deadline_cannot_be_converted_into_success():
@@ -309,3 +309,35 @@ def test_office_work_does_not_prove_business_admin_credential():
     ):
         strength = deterministic_match(criterion, admin_card())["strength"]
         assert strength != "strong", (criterion, strength)
+
+
+def test_equivalent_administrative_experience_is_an_explicit_alternative():
+    requirement = "Level 3 qualification in Business Administration or equivalent administrative experience"
+    match = deterministic_match(requirement, admin_card())
+    assert match["strength"] == "strong"
+    assert "administrative record-keeping" in match["why"]
+
+
+def test_equivalent_administrative_experience_does_not_override_other_credentials():
+    for requirement in (
+        "Level 3 qualification in Business Administration and equivalent administrative experience",
+        "Network administration qualification or equivalent administrative experience",
+        "QTS and a qualification in Business Administration or equivalent administrative experience",
+    ):
+        assert deterministic_match(requirement, admin_card())["strength"] != "strong", requirement
+
+
+def test_qualified_deadline_language_still_requires_actual_delivery():
+    requirement = "Attention to detail and ability to work to deadlines"
+    fields = {
+        "actions": ["I reviewed records, corrected errors and submitted the report."],
+    }
+    for outcome in (
+        "The report was submitted after Friday's deadline.",
+        "The report was submitted beyond the agreed deadline.",
+        "The report was not submitted by the agreed deadline.",
+        "The report was due to be submitted before the agreed deadline.",
+        "The report was submitted. The team planned to review it before the agreed deadline.",
+    ):
+        card = accuracy_card().model_copy(update={**fields, "outcome": outcome})
+        assert deterministic_match(requirement, card)["strength"] != "strong", outcome

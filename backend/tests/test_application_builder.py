@@ -419,3 +419,28 @@ def test_semantic_paragraph_requires_action_link_for_each_claimed_criterion(monk
         requirements, {first.id: first, second.id: second}, "Officer", "", "cover_letter", 500)
     assert result is None
     assert reason == "no_validated_paragraphs_missing_requirement_action_fact"
+
+
+def test_closing_only_fallback_is_not_an_application(monkeypatch):
+    monkeypatch.setattr(
+        "routes.application_builder.semantic_application_draft",
+        lambda *args, **kwargs: (None, "synthetic_offline"),
+    )
+    response = client.post("/application-builder", headers=HEADERS, json={
+        "job": {"title": "Records Assistant"},
+        "application_type": "cover_letter",
+        "requirements": [{
+            "text": "Administrative experience", "category": "essential",
+            "match_strength": "strong", "evidence_ids": ["closing"],
+        }],
+        "evidence_cards": [{
+            "id": "closing",
+            "actions": ["I would welcome the opportunity to join the team."],
+            "outcome": "Thank you for considering my application.",
+        }],
+    })
+    assert response.status_code == 200
+    result = response.json()
+    assert result["can_generate"] is False
+    assert result["draft"] == ""
+    assert result["coverage"][0]["status"] == "not-used"
