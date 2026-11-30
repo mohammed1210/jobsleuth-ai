@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LEGACY_DRAFT_PART, restoreApplicationDrafts } from '../lib/applicationDraftState';
+import { applicationDraftKey, LEGACY_DRAFT_PART, restoreApplicationDrafts } from '../lib/applicationDraftState';
 
 test('legacy draft is recovered without assigning it to a document or claiming a provider', () => {
   assert.deepEqual(restoreApplicationDrafts(undefined, 'Original candidate text'), {
@@ -20,4 +20,9 @@ test('a saved fallback keeps its warnings and originating format beside the edit
     },
   };
   assert.deepEqual(restoreApplicationDrafts({ 'cover-letter': draft }, ''), { 'cover-letter': draft });
+});
+
+test('component keys change when the vacancy or criteria context changes', () => {
+  assert.notEqual(applicationDraftKey('old advert', 'main-statement'), applicationDraftKey('new advert', 'main-statement'));
+  assert.notEqual(applicationDraftKey('same context', 'cover-letter'), applicationDraftKey('same context', 'main-statement'));
 });

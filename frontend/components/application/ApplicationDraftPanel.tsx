@@ -6,7 +6,7 @@ import type { Session } from '@supabase/supabase-js';
 
 import type { EvidenceCard, RequirementAnalysis, VacancyAnalysis } from '@/lib/applyApi';
 import { buildApplication, type ApplicationType } from '@/lib/applicationBuilderApi';
-import { LEGACY_DRAFT_PART, type ApplicationDrafts, type SavedApplicationDraft } from '@/lib/applicationDraftState';
+import { applicationDraftKey, type ApplicationDrafts, type SavedApplicationDraft } from '@/lib/applicationDraftState';
 import type { createExtractionGate } from '@/lib/extractionGate';
 import { detectApplicationInstructions } from '@/lib/applicationInstructions';
 import { savePilotFeedback } from '@/lib/pilotFeedbackApi';
@@ -24,6 +24,7 @@ type Props = {
   evidence: EvidenceCard[];
   vacancyText: string;
   originalAdvertUrl?: string | null;
+  draftContext: string;
   drafts: ApplicationDrafts;
   saveDraft: (part: string, draft: SavedApplicationDraft) => void;
   generation: ReturnType<typeof createExtractionGate>;
@@ -41,7 +42,7 @@ const statusLabel: Record<string, string> = {
 
 const normalise = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
-export default function ApplicationDraftPanel({ session, analysis, evidence, vacancyText, originalAdvertUrl, drafts, saveDraft, generation, analysisStale }: Props) {
+export default function ApplicationDraftPanel({ session, analysis, evidence, vacancyText, originalAdvertUrl, draftContext, drafts, saveDraft, generation, analysisStale }: Props) {
   const instructions = useMemo(() => detectApplicationInstructions(vacancyText), [vacancyText]);
   const [roleTitle, setRoleTitle] = useState('');
   const [organisation, setOrganisation] = useState('');
@@ -62,7 +63,10 @@ export default function ApplicationDraftPanel({ session, analysis, evidence, vac
     [instructions.applicationParts, selectedPartId],
   );
 
-  const partKey = selectedPart?.id ?? 'application';
+  const partKey = applicationDraftKey(draftContext, selectedPart?.id ?? 'application');
+  const currentKeys = new Set(instructions.applicationParts.map((part) => applicationDraftKey(draftContext, part.id)));
+  currentKeys.add(partKey);
+  const previousDrafts = Object.entries(drafts).filter(([key, item]) => !currentKeys.has(key) && item.text);
   const saved = drafts[partKey];
   const draft = saved?.text ?? '';
   const result = saved?.audit;
@@ -114,7 +118,7 @@ export default function ApplicationDraftPanel({ session, analysis, evidence, vac
     setPilotFeedback({ ...EMPTY_PILOT_FEEDBACK });
     setFeedbackSaved(false);
     setSavingFeedback(false);
-  }, [selectedPart?.id]);
+  }, [selectedPart, instructions.wordLimit, draftContext]);
 
   const wordLimit = useMemo(() => {
     const parsed = Number(wordLimitInput);
@@ -220,7 +224,10 @@ export default function ApplicationDraftPanel({ session, analysis, evidence, vac
         return;
       }
       const { draft: generatedText, ...audit } = next;
-      saveDraft(partKey, { text: generatedText, audit, recommendation: analysis.decision });
+      saveDraft(partKey, {
+        text: generatedText, audit, recommendation: analysis.decision,
+        roleTitle, partLabel: selectedPart?.label,
+      });
       setFeedbackSaved(false);
       setPilotFeedback({ ...EMPTY_PILOT_FEEDBACK });
     } catch (error) {
@@ -418,11 +425,22 @@ export default function ApplicationDraftPanel({ session, analysis, evidence, vac
         </div>
       )}
 
-      {drafts[LEGACY_DRAFT_PART]?.text && (
+      {previousDrafts.length > 0 && (
         <details className="mt-4 rounded-xl border bg-white p-4">
-          <summary className="cursor-pointer font-semibold">Recovered draft from an earlier session</summary>
-          <p className="my-2 text-sm">The original application section and generation checks are unavailable. This text may be a fallback excerpt. Review and tailor it manually.</p>
-          <textarea readOnly aria-label="Recovered draft" value={drafts[LEGACY_DRAFT_PART].text} className="min-h-32 w-full rounded-xl border p-3" />
+          <summary className="cursor-pointer font-semibold">Drafts from a different or unverified vacancy context</summary>
+          <p className="my-2 text-sm">These drafts are available for recovery. Their checks do not apply to the current advert and criteria.</p>
+          {previousDrafts.map(([key, item], index) => (
+            <label key={key} className="mt-3 block text-sm font-medium">
+              {[item.roleTitle, item.partLabel].filter(Boolean).join(' · ') || `Recovered draft ${index + 1}`}
+              {item.audit?.provider.startsWith('deterministic-grounded') && (
+                <span className="block font-normal text-amber-900">Evidence excerpt. Review and tailor it manually.</span>
+              )}
+              <textarea readOnly value={item.text} className="mt-1 min-h-32 w-full rounded-xl border p-3" />
+              {item.audit?.warnings.length > 0 && (
+                <span className="block font-normal text-gray-600">{item.audit.warnings.join(' ')}</span>
+              )}
+            </label>
+          ))}
         </details>
       )}
 

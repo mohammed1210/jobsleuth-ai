@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from lib.application_ai import semantic_application_draft
 from lib.application_draft import coverage, deterministic_draft
+from lib.application_plan import plan_application
 from lib.application_readiness import missing_direct_school_experience
 from lib.vacancy_extraction import is_non_requirement_text
 from routes.saved_jobs import verify_supabase_user
@@ -24,11 +25,22 @@ _META_COMMENTARY_RE = re.compile(
 )
 
 
+class ApplicationFactReference(BaseModel):
+    field: str
+    text: str
+
+
+class ApplicationEvidenceLink(BaseModel):
+    evidence_id: str
+    facts: list[ApplicationFactReference] = Field(default_factory=list)
+
+
 class ApplicationRequirement(BaseModel):
     text: str
     category: Literal["essential", "desirable", "trainable"] = "essential"
     match_strength: Literal["strong", "partial", "weak", "missing", "trainable"] = "missing"
     evidence_ids: list[str] = Field(default_factory=list)
+    evidence_facts: list[ApplicationEvidenceLink] = Field(default_factory=list)
 
 
 class ApplicationEvidence(BaseModel):
@@ -174,13 +186,26 @@ async def build_application(
             ],
         }
 
+    cover_letter_intro = ""
+    cover_letter_closing = ""
+    body_budget = request.word_limit
+    if request.application_type == "cover_letter":
+        organisation_phrase = f" at {organisation}" if organisation else ""
+        cover_letter_intro = f"I am applying for the {role_title} role{organisation_phrase}."
+        cover_letter_closing = "Thank you for considering my application."
+        framing_words = len(cover_letter_intro.split()) + len(cover_letter_closing.split())
+        if body_budget - framing_words >= 35:
+            body_budget -= framing_words
+    plan = plan_application(requirements, cards_by_id, body_budget)
+
     paragraphs, semantic_status = semantic_application_draft(
         requirements,
         cards_by_id,
         role_title,
         organisation,
         request.application_type,
-        request.word_limit,
+        body_budget,
+        plan=plan,
     )
     if paragraphs:
         paragraphs = _normalise_paragraphs(paragraphs, cards_by_id)
@@ -234,24 +259,13 @@ async def build_application(
                 "essential skills, then try again. You can still review the employer's advert.",
             ],
         }
-    cover_letter_intro = ""
-    cover_letter_closing = ""
-    if request.application_type == "cover_letter":
-        organisation_phrase = f" at {organisation}" if organisation else ""
-        cover_letter_intro = f"I am applying for the {role_title} role{organisation_phrase}."
-        cover_letter_closing = "Thank you for considering my application."
-
     if not paragraphs:
-        fallback_budget = request.word_limit
-        if request.application_type == "cover_letter":
-            framing_words = len(cover_letter_intro.split()) + len(cover_letter_closing.split())
-            if request.word_limit - framing_words >= 35:
-                fallback_budget -= framing_words
         paragraphs = deterministic_draft(
             requirements,
             cards_by_id,
             role_title,
-            word_limit=fallback_budget,
+            word_limit=body_budget,
+            plan=plan,
         )
         paragraphs = [
             paragraph for paragraph in _normalise_paragraphs(paragraphs, cards_by_id)

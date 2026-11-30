@@ -6,6 +6,8 @@ export type SavedApplicationDraft = {
   audit: Omit<ApplicationDraftResult, 'draft'> | null;
   recommendation?: VacancyAnalysis['decision'];
   edited?: boolean;
+  roleTitle?: string;
+  partLabel?: string;
 };
 
 export type ApplicationDrafts = Record<string, SavedApplicationDraft>;
@@ -32,4 +34,9 @@ export function restoreApplicationDrafts(parts: unknown, legacy: unknown): Appli
     }
   }
   return Object.fromEntries(drafts);
+}
+
+/** Exact context matching avoids treating a different advert as the same component. */
+export function applicationDraftKey(context: string, part: string): string {
+  return JSON.stringify([context, part]);
 }

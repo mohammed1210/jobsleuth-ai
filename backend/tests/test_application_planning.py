@@ -1,0 +1,178 @@
+"""Negative controls and planning regressions beyond the scored vacancy fixtures."""
+
+import json
+from types import SimpleNamespace
+
+import openai
+import pytest
+from fastapi.testclient import TestClient
+
+from backend.main import app
+from lib import application_ai
+from lib.application_grounding import validate_ai_paragraph
+from lib.application_plan import plan_application
+from lib.evidence_matching import deterministic_match
+from lib.vacancy_extraction import deterministic_extract
+from routes.application_builder import ApplicationEvidence, ApplicationRequirement
+
+HEADERS = {"Authorization": "Bearer valid_token"}
+client = TestClient(app)
+
+
+@pytest.mark.parametrize(("criterion", "actions", "outcome"), [
+    (
+        "Attention to detail and ability to work to deadlines",
+        ["I checked the figures, the duty officer corrected the return and submitted it."],
+        "The return was submitted before the deadline.",
+    ),
+    (
+        "Attention to detail and ability to work to deadlines",
+        ["I completed and submitted the records."],
+        "The records were submitted before the deadline.",
+    ),
+    (
+        "Experience supervising staff",
+        ["I supervised the repair project alongside staff and reported to the workshop manager."],
+        "The workshop manager allocated the staff.",
+    ),
+    (
+        "Leadership experience in a primary school setting",
+        ["I led colleagues at a secondary school."],
+        "The secondary school adopted the plan.",
+    ),
+    (
+        "Experience checking accessibility inspection records",
+        ["I checked training notes about accessibility inspection records."],
+        "The inspector checked and signed the official records.",
+    ),
+    (
+        "Experience of office administration and ability to answer telephone enquiries",
+        ["I updated records in a spreadsheet and answered written enquiries."],
+        "The office used the updated records.",
+    ),
+    (
+        "Ability to communicate with patients and administer medication",
+        ["I explained the appointment process to patients and contacted colleagues."],
+        "Patients found their waiting area.",
+    ),
+])
+def test_adjacent_or_observed_evidence_does_not_establish_the_full_criterion(criterion, actions, outcome):
+    card = ApplicationEvidence(id="adjacent", situation="The candidate was asked to help a team.",
+                               actions=actions, outcome=outcome)
+    assert deterministic_match(criterion, card)["strength"] != "strong"
+
+
+def test_professional_registration_requires_confirmation_and_cannot_be_drafted_from_adjacent_experience(monkeypatch):
+    criterion = "Current HCPC registration"
+    extracted = deterministic_extract(f"Clinical service post\n\nEssential requirements\n- {criterion}")
+    assert any(item["text"] == criterion and item["category"] == "eligibility" for item in extracted)
+    card = ApplicationEvidence(
+        id="support", title="Healthcare support", situation="A regulated practitioner was on duty.",
+        actions=["I reviewed the department's HCPC registration records."],
+        outcome="The registered supervisor checked the register.",
+    )
+    assert deterministic_match(criterion, card)["strength"] == "missing"
+    monkeypatch.setattr("routes.vacancy_analysis.semantic_assess_batch", lambda entries: None)
+    for answer, status in [("yes", "met"), ("no", "not-met"), ("unsure", "unconfirmed")]:
+        result = client.post("/vacancy-analysis", headers=HEADERS, json={
+            "job": {"title": "Clinical services"},
+            "requirements": [{"text": criterion, "category": "eligibility", "eligibility_answer": answer}],
+            "evidence_cards": [card.model_dump()],
+        }).json()
+        assert result["requirements"][0]["status"] == status
+        assert (result["decision"] == "SKIP") == (answer == "no")
+
+    monkeypatch.setattr("routes.application_builder.semantic_application_draft", lambda *a, **k: (None, "offline"))
+    result = client.post("/application-builder", headers=HEADERS, json={
+        "requirements": [{"text": criterion, "match_strength": "strong", "evidence_ids": [card.id]}],
+        "evidence_cards": [card.model_dump()],
+    }).json()
+    assert result["can_generate"] is False
+    assert result["draft"] == ""
+
+
+def test_manager_approval_cannot_be_attributed_to_the_candidate():
+    card = ApplicationEvidence(
+        id="ownership",
+        actions=["I compared supplier quotes, then the unit manager approved the purchase."],
+        outcome="The approved purchase order was issued.",
+    )
+    paragraph = {
+        "text": "I compared supplier quotes and I approved the purchase.",
+        "requirement_indices": [0],
+        "evidence_ids": [card.id],
+        "supporting_facts": [{"evidence_id": card.id, "field": "actions", "text": card.actions[0]}],
+    }
+    assert validate_ai_paragraph(paragraph, {card.id: card}, 1) is None
+
+
+def test_plan_revalidates_facts_and_uses_affordable_essential_evidence_before_optional_text():
+    long = ApplicationEvidence(
+        id="long", situation="The team was preparing for a compliance review.",
+        actions=["I reviewed inventory logs and " + "compared the details with the prior shipment " * 3],
+        outcome="The corrected inventory logs were sent for review.",
+    )
+    short = ApplicationEvidence(
+        id="short", situation="The warehouse was preparing for a review.",
+        actions=["I reviewed inventory logs and highlighted gaps.", "I stored obsolete paperwork in the archive."],
+        outcome="The officer verified the missing references.",
+    )
+    visits = ApplicationEvidence(
+        id="visits", situation="The reception desk was busy.",
+        actions=["I checked visitor booking records and notified the desk team."],
+        outcome="Visitors were directed to the correct rooms.",
+    )
+    optional = ApplicationEvidence(
+        id="optional", situation="A visitor asked about an appointment.",
+        actions=["I answered telephone enquiries about booking changes."],
+        outcome="Callers received revised times.",
+    )
+    requirements = [
+        ApplicationRequirement(text="Experience reviewing inventory logs", match_strength="strong",
+                               evidence_ids=["long", "short"], evidence_facts=[{
+                                   "evidence_id": "short", "facts": [
+                                       {"field": "actions", "text": "I invented a qualification."},
+                                   ],
+                               }]),
+        ApplicationRequirement(text="Experience checking visitor booking records", match_strength="strong",
+                               evidence_ids=["visits"]),
+        ApplicationRequirement(text="Confident telephone manner", match_strength="strong", category="desirable",
+                               evidence_ids=["optional"]),
+    ]
+    cards = {card.id: card for card in (long, short, visits, optional)}
+    plan = plan_application(requirements, cards, 46)
+    assert set(plan.criteria) == {0, 1}
+    assert plan.criteria[0].evidence_id == "short"
+    assert plan.criteria[1].evidence_id == "visits"
+    assert all(bundle.verified for bundle in plan.criteria.values())
+    assert {fact.text for fact in plan.criteria[0].facts if fact.field == "actions"} == {short.actions[0]}
+    assert sum(fact.words for group in plan.groups.values() for fact in group) <= 46
+
+
+def test_semantic_writer_cannot_turn_unplanned_source_facts_into_criterion_support(monkeypatch):
+    card = ApplicationEvidence(
+        id="case", situation="The audit lead requested a review.",
+        actions=["I checked visitor booking records.", "I labelled stationery boxes in the cupboard."],
+        outcome="The reception team corrected the entries.",
+    )
+    requirement = ApplicationRequirement(text="Experience checking visitor booking records", match_strength="strong",
+                                         evidence_ids=[card.id])
+    cards = {card.id: card}
+    plan = plan_application([requirement], cards, 100)
+
+    def respond(**request):
+        supplied = json.loads(request["input"])
+        assert supplied["requirements"][0]["planned_fact_ids"]
+        assert all(fact["text"] != card.actions[1] for fact in supplied["evidence_cards"][0]["facts"])
+        return SimpleNamespace(status="completed", output_text=json.dumps({"paragraphs": [{
+            "text": card.actions[1], "requirement_indices": [0],
+            "evidence_ids": [card.id], "supporting_fact_ids": [f"{card.id}:actions:1"],
+        }]}))
+
+    monkeypatch.setattr(application_ai.settings, "OPENAI_API_KEY", "synthetic-plan-key")
+    monkeypatch.setattr(openai, "OpenAI", lambda **kw: SimpleNamespace(responses=SimpleNamespace(create=respond)))
+    paragraphs, reason = application_ai.semantic_application_draft(
+        [requirement], cards, "Visitor Services Officer", "Example Venue", "criteria_response", 100, plan=plan,
+    )
+    assert paragraphs is None
+    assert reason == "no_validated_paragraphs_invalid_fact_ids"

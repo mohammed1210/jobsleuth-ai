@@ -23,29 +23,45 @@ def _candidate_verb(actions: str, verb_pattern: str) -> bool:
     )
 
 
-def _specialist_administration(requirement: str) -> bool:
-    """Office record-keeping cannot prove technical admin or qualifications."""
-    technical = _match(
-        r"\b(?:database|linux|windows\s+server|network|server|cloud|"
-        r"systems?|infrastructure|IT|sql|salesforce|kubernetes)\b"
-        r".{0,48}\badministrat\w*\b",
+def requires_professional_registration(requirement: str) -> bool:
+    return _match(
+        r"\b(?:registered (?:with|as)|(?:professional|current|valid|active|GMC|NMC|HCPC|GPhC|SWE)\s+registration|"
+        r"(?:GMC|NMC|HCPC|GPhC|SWE)[ -]registered)\b",
         requirement,
     )
-    credentials = _match(
-        r"\b(?:qualif\w*|certif\w*|diploma|degree|NVQ|BTEC|HNC|HND|"
-        r"level\s+[1-9]|licen[cs]e)\b",
-        requirement,
-    )
-    # Only accept an explicitly offered, office-specific alternative. Keep
-    # credential and technical guards for the rest of the requirement.
-    equivalent = _match(
+
+
+def requires_personal_credential(requirement: str) -> bool:
+    """Possession or registration needs confirmation rather than a related action."""
+    if _match(
         r"^\s*(?:an?\s+)?(?:level\s+[1-9]\s+)?"
         r"(?:qualification|certificate|diploma)\s+in\s+(?:business\s+|office\s+)?"
         r"administration\s*,?\s+or\s+equivalent\s+"
         r"(?:administrative|clerical|office(?:\s+support)?)\s+experience\s*[.!]?$",
         requirement,
+    ):
+        return False
+    return requires_professional_registration(requirement) or _match(
+        r"\b(?:qualified teacher status|QTS|right to work|security clearance|"
+        r"(?:(?:full|valid|current|clean|UK)\s+)*(?:driving|SIA)\s+licen[cs]e|"
+        r"(?:hold|possess|have)\b[^.;]{0,50}\b(?:qualifications?|certificates?|certification|licen[cs]e|registration|degree)|"
+        r"(?:diploma|degree|NVQ|BTEC|HNC|HND|certification)|"
+        r"level\s+[1-9]\s+(?:qualification|certificate|diploma|NVQ)|"
+        r"(?:qualification|certificate|certification|diploma|degree)\s+in)\b",
+        requirement,
     )
-    return technical or (credentials and not equivalent)
+
+
+def _specialist_administration(requirement: str) -> bool:
+    """Office record-keeping cannot prove technical admin or qualifications."""
+    technical = _match(
+        r"\b(?:database|linux|windows\s+server|network|server|cloud|"
+        r"systems?|infrastructure|IT|sql|salesforce|kubernetes)\b"
+        r".{0,48}\badministrat\w*\b"
+        r"|\badministrat\w*\b.{0,30}\b(?:databases?|network|servers?|cloud|SQL|Kubernetes)\b",
+        requirement,
+    )
+    return technical or requires_personal_credential(requirement)
 
 
 def _deadline_delivered(outcome: str) -> bool:
@@ -79,11 +95,45 @@ def _deadline_delivered(outcome: str) -> bool:
     )
 
 
+_DELIVERY_VERBS = r"(?:prioriti[sz]ed|updated|delivered|reported|planned|completed|submitted|met|finished|sent)"
+_CHECK_VERBS = r"(?:audited|cross[- ]checked|verified|reviewed|corrected|identified|reconciled|checked)"
+
+
+def _owned_delivery(actions: str) -> bool:
+    if _candidate_verb(actions, _DELIVERY_VERBS):
+        return True
+    # Continue ownership only across a chain of explicit past-tense actions.
+    # A new subject or unrecognised clause terminates the chain.
+    for sentence in re.split(r"[.!?;\n]+", actions):
+        first, *rest = re.split(r",\s*(?:and\s+)?|\s+and\s+(?:then\s+)?", sentence)
+        starting_verb = rf"(?:{_CHECK_VERBS}|adjusted|reordered|sequenced|organi[sz]ed|scheduled)"
+        if not re.match(rf"^\s*I\s+{starting_verb}\b", first, re.I):
+            continue
+        for clause in rest:
+            if re.match(rf"^\s*{_DELIVERY_VERBS}\b", clause, re.I):
+                return True
+            if not re.match(rf"^\s*{_CHECK_VERBS}\b", clause, re.I):
+                break
+    return False
+
+
 def _evidences_deadline_delivery(actions: str, outcome: str) -> bool:
-    return _candidate_verb(
-        actions,
-        r"prioriti[sz]\w*|updat\w*|deliver\w*|report\w*|plan\w*|complet\w*|submit\w*|met|meet",
-    ) and _deadline_delivered(outcome)
+    return _owned_delivery(actions) and _deadline_delivered(outcome)
+
+
+def _evidences_accuracy(actions: str) -> bool:
+    return (
+        _candidate_verb(actions, _CHECK_VERBS)
+        and _match(r"\b(?:records?|documents?|discrepanc\w*|errors?|audit|details?|data|information)\b", actions)
+    )
+
+
+def _accuracy_requested(requirement: str) -> bool:
+    return _match(r"\b(?:attention\s+to\s+detail|accurac\w*|accurat\w*)\b", requirement)
+
+
+def _deadline_requested(requirement: str) -> bool:
+    return _match(r"\b(?:deadlines?|time\s+pressure|timel\w*|deliver\w*\s+at\s+pace|on\s+time)\b", requirement)
 
 
 def _handles_telephone_enquiries(actions: str) -> bool:
@@ -114,12 +164,11 @@ def _action_text(card: Any) -> str:
 
 def has_compound_accuracy_deadline_gap(requirement: str, card: Any) -> bool:
     """An accurate audit does not prove deadline delivery on its own."""
-    if not (_match(r"\b(?:attention\s+to\s+detail|accurac\w*|accurat\w*)\b", requirement)
-            and _match(r"\b(?:deadlines?|time\s+pressure|timel\w*)\b", requirement)):
+    if not (_accuracy_requested(requirement) and _deadline_requested(requirement)):
         return False
     actions = _action_text(card)
     outcome = str(getattr(card, "outcome", "") or "")
-    return not _evidences_deadline_delivery(actions, outcome)
+    return not (_evidences_accuracy(actions) and _evidences_deadline_delivery(actions, outcome))
 
 
 def transferable_requirement_gaps(requirement: str, card: Any) -> list[str]:
@@ -145,6 +194,8 @@ def transferable_action_support(requirement: str, card: Any) -> tuple[float, str
         str(getattr(card, "situation", "") or ""),
         str(getattr(card, "task", "") or ""),
     ])
+    if requires_personal_credential(requirement):
+        return None
     if not actions or not outcome or not context.strip() or not _match(r"\bI\s+", actions):
         return None
 
@@ -166,16 +217,45 @@ def transferable_action_support(requirement: str, card: Any) -> tuple[float, str
                 and _match(r"\b(?:interrupt\w*|operational|workload|changing|urgent|priorit\w*|location|task|duties|demand)\b", actions)):
             return 75.0, "adapting work as priorities and demands changed"
 
-    if _match(r"\b(?:attention\s+to\s+detail|accurac\w*|accurat\w*)\b", requirement):
-        accurate = (_candidate_verb(actions, r"audit\w*|cross.check\w*|verif\w*|review\w*|correct\w*|identif\w*|reconcil\w*")
-                    and _match(r"\b(?:record|document|discrepanc\w*|error|audit|detail|data|information)\w*\b", actions))
-        deadline_requested = _match(r"\b(?:deadlines?|time\s+pressure|timel\w*)\b", requirement)
+    accuracy_requested = _accuracy_requested(requirement)
+    deadline_requested = _deadline_requested(requirement)
+    simple_deadline = deadline_requested and not _match(r"\b(?:and|or)\b", requirement)
+    if accuracy_requested or simple_deadline:
+        accurate = _evidences_accuracy(actions)
         deadline = _evidences_deadline_delivery(actions, outcome)
-        if accurate and (deadline or not deadline_requested):
-            return 75.0, ("checking records carefully and delivering work on time"
-                          if deadline else "checking and correcting records carefully")
-        if accurate or (deadline_requested and deadline):
-            return 60.0, "one documented aspect of accuracy and deadline management"
+        if (not accuracy_requested or accurate) and (not deadline_requested or deadline):
+            if accuracy_requested and deadline_requested:
+                return 75.0, "checking records carefully and delivering work on time"
+            if accuracy_requested:
+                return 75.0, "checking and correcting records carefully"
+            return 75.0, "delivering work by a documented deadline"
+        if accuracy_requested and deadline_requested:
+            if accurate or deadline:
+                return 60.0, "one documented aspect of accuracy and deadline management"
+            return None
+
+    if _match(r"\b(?:mak\w*\s+effective\s+decisions?|effective\s+decision[- ]making)\b", requirement):
+        if any(
+            _candidate_verb(action, r"decided|chose|made\s+(?:(?:an?|the)\s+)?(?:effective\s+)?decision")
+            and _match(r"\b(?:compar\w*|weigh\w*|review\w*|assess\w*|check\w*)\b", action)
+            for action in re.split(r"[.!?;]", actions)
+        ):
+            return 75.0, "making a decision after checking or comparing evidence"
+
+    audience = re.search(
+        r"\bcommunicat\w*\s+(?:effectively\s+)?with\s+(?:the\s+)?"
+        r"([a-z][a-z-]*(?:\s+and\s+[a-z][a-z-]*)?)\s*[.!]?$", requirement, re.I,
+    )
+    if audience:
+        audiences = re.split(r"\s+and\s+", audience[1], flags=re.I)
+        if any(
+            _candidate_verb(action, r"communicat\w*|liais\w*|spoke|collaborat\w*")
+            and all(_match(rf"\b{re.escape(name)}\b", action) for name in audiences)
+            for action in re.split(r"[.!?;]", actions)
+        ):
+            return 75.0, "communicating directly with the audience named in the requirement"
+        # General communication may be relevant, but cannot establish this audience.
+        return None
 
     if _match(r"\b(?:telephone|phone)\b", requirement):
         if _handles_telephone_enquiries(actions):

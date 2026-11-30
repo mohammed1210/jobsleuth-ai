@@ -279,7 +279,7 @@ test('signed-out visitors see sign-in without loading account evidence', async (
   await expect(page.getByRole('region', { name: 'Evidence Bank status' })).toHaveCount(0);
 });
 
-test('complete and recover a supporting statement, cover letter and separate Civil Service behaviours', async ({ page, context }) => {
+test('complete multipart applications and recover drafts only in their original context', async ({ page, context }) => {
   test.setTimeout(90_000);
   await page.addInitScript(({ key, session }) => {
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(session));
@@ -404,4 +404,24 @@ test('complete and recover a supporting statement, cover letter and separate Civ
     await expect(editor).toHaveValue(`${original}\nEdited ${key}.`);
   }
   expect(draftCalls).toBe(5);
+
+  // Keep the same document types and evidence while replacing the advert.
+  await page.getByRole('button', { name: /Your job Load the advert/ }).click();
+  await page.getByRole('textbox', { name: 'Vacancy advert', exact: true }).fill(
+    multipartAdvert.replace('Records Assistant at Example Services', 'Casework Assistant at Other Example Services'),
+  );
+  await page.getByRole('button', { name: 'Read updated advert' }).click();
+  await page.getByRole('button', { name: /Show my match/ }).click();
+  await page.getByRole('button', { name: /Continue to my application/ }).click();
+  await part.selectOption('main-statement');
+  await expect(editor).toHaveCount(0);
+  await expect(page.getByText('Draft checks', { exact: true })).toHaveCount(0);
+  await page.getByText('Drafts from a different or unverified vacancy context').click();
+  await expect(page.getByRole('textbox').filter({ visible: true })).toHaveCount(4);
+  await expect(page.getByRole('textbox').filter({ visible: true }).first()).toHaveValue(
+    `${draft}\nEdited main-statement.`,
+  );
+  await build.click();
+  await expect(editor).toHaveValue(draft);
+  await expect.poll(() => draftCalls).toBe(6);
 });

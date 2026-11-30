@@ -18,17 +18,16 @@ _ALLOWED_FIELDS = {
     "tags",
 }
 _ACTION_FIELDS = {"actions", "task", "authority_context"}
-_AUTHORITY_PHRASES = {
-    "i led": ("lead", "led"),
-    "i managed": ("manage", "managed"),
-    "i approved": ("approve", "approved"),
-    "i authorised": ("authorise", "authorised", "authorize", "authorized"),
-    "i authorized": ("authorise", "authorised", "authorize", "authorized"),
-    "i decided": ("decide", "decided"),
-    "i supervised": ("supervise", "supervised"),
-    "i directed": ("direct", "directed"),
-    "i owned": ("own", "owned", "ownership"),
-}
+_AUTHORITY_VERBS = (
+    ("lead", "led"),
+    ("manage", "managed"),
+    ("approve", "approved"),
+    ("authorise", "authorised", "authorize", "authorized"),
+    ("decide", "decided"),
+    ("supervise", "supervised"),
+    ("direct", "directed"),
+    ("own", "owned"),
+)
 
 
 def field_values(card: Any, field: str) -> list[str]:
@@ -126,10 +125,18 @@ def _repair_numeric_grounding(
 
 
 def _authority_claims_supported(paragraph: str, facts: list[dict[str, str]]) -> bool:
-    lowered = paragraph.lower()
-    source = " ".join(fact["text"].lower() for fact in facts)
-    for phrase, support_terms in _AUTHORITY_PHRASES.items():
-        if phrase in lowered and not any(term in source for term in support_terms):
+    for support_terms in _AUTHORITY_VERBS:
+        verb_pattern = "|".join(re.escape(term) for term in support_terms)
+        claimed = re.search(rf"\bI\s+(?:personally\s+|directly\s+)?(?:{verb_pattern})\b", paragraph, re.I)
+        if not claimed:
+            continue
+        # The record has to identify the applicant as actor. For example,
+        # "the director approved it" cannot justify "I approved it".
+        owned = re.compile(
+            rf"(?:^\s*|\bI\s+)(?:personally\s+|directly\s+)?(?:{verb_pattern})\b(?!\s+by\b)",
+            re.I,
+        )
+        if not any(fact["field"] in {"actions", "authority_context"} and owned.search(fact["text"]) for fact in facts):
             return False
     return True
 

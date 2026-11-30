@@ -61,3 +61,44 @@ The earlier 100-pairing benchmark retains 50/50 supported essential coverage. Th
 Playwright tests the real UI against mocked services, including a full cover-letter body, a supporting statement, two independently scored Civil Service behaviours, a CV upload, a cross-tab Evidence Bank edit, a late draft, late analyses after refresh and an advert edit, a late old-account evidence response, and a sign-out. Reload and vacancy switching are exercised alongside failed draft regeneration and fallback restoration.
 
 The [live writer evaluation plan](LIVE_APPLICATION_EVALUATION.md) documents the bounded comparison, budget and professional quality rubric.
+
+## 2026-11-30 · Assignment 001 Phase 3
+
+### Phase 2 failure trace
+
+| Supported criterion | Phase 2 result | Cause and correction |
+| --- | --- | --- |
+| Clinic accuracy and deadlines | Partial, prose present | A coordinated first-person submission did not count as delivery. Check the accuracy action, the ownership chain and the recorded timing. |
+| Housing team management | Partial, prose present | Scope checking prevented false positives but direct supervision was treated as wording overlap. Recognise an owned people-management action with context and outcome. |
+| Housing resident communication | Partial, prose present | The generic audience vocabulary missed residents. Check the recipient named by the criterion against the candidate's communication. |
+| Civil Service effective decisions | Partial, prose present | Comparing records and taking a decision was classified as broad conceptual overlap. Recognise a checked or compared basis for the candidate's own decision. Preserve the employer's authority boundaries. |
+| Civil Service delivery at pace | Partial, prose present | Prioritising and completing a deadline-bound bundle was not recognised by the same delivery rule. Check the owned action and the recorded on-time result. |
+| Distribution staff supervision | Weak, omitted | Direct supervising verbs did not count reliably as managing people. Require a governed people object, excluding references to staff alongside a project. |
+| Distribution accuracy and deadlines | Partial, prose present | The same coordinated-action failure as the clinic example, with a possessive deadline. |
+| Primary-school leadership | Weak, omitted | Direct leadership and workplace evidence did not meet the lexical threshold. Require leadership actions and the exact school setting before allowing the existing readiness gate to pass. |
+| School attendance records | Weak, omitted | Specific reviewing of the named records had little general-concept overlap. Match the performed action and its direct object. |
+
+School staff-and-family communication was already strong. It was the fourth omitted criterion because the unresolved direct-school leadership criterion paused the whole application.
+
+### Evidence plan and scorecard
+
+Analysis reports criterion-specific source facts. The draft endpoint resolves the references against the current linked card and recomputes the witness when a reference is stale, changed or unverifiable. The plan reserves whole action and outcome facts for essential criteria first, considers shorter verified alternatives, reuses overlapping facts and adds short context where it fits. Both writers use the same plan. The semantic writer receives only planned source facts and must cite a relevant planned action. Coverage checks the final prose and preserves independent evidence gaps. The deterministic output remains a labelled evidence excerpt.
+
+The Phase 2 commit `8e08107` and Phase 3 ran the same scorer. The held-out set adds four adverts and four distinct synthetic candidate profiles in transport, events, insurance and public records. It includes a 100-word cap and a criterion requiring separate administrative and telephone actions.
+
+| Metric | Phase 2 head, original | Phase 3, original | Phase 2 head, held-out | Phase 3, held-out |
+| --- | ---: | ---: | ---: | ---: |
+| Top evidence correct | 18/18 | 18/18 | 10/12 | 12/12 |
+| Supported criteria classified strong | 9/18 | 18/18 | 5/12 | 12/12 |
+| Substantive prose using actual analysis | 14/18 | 18/18 | 5/12 | 12/12 |
+| Audited coverage using actual analysis | 8/18 | 18/18 | 5/12 | 12/12 |
+| Prose using reference mappings | 18/18 | 18/18 | 12/12 | 12/12 |
+| Audited coverage using reference mappings | 15/18 | 18/18 | 9/12 | 12/12 |
+| Critical eligibility errors | 0/12 | 0/12 | 0/8 | 0/8 |
+| Unsupported essentials marked covered or labelled prohibited claims found | 0 | 0 | 0 | 0 |
+
+The earlier 100-pairing benchmark retained 50/50 supported essential coverage. Separate controls exercised false authority, wrong school setting, specialist-adjacent tasks, a changed actor, a missing compound component, professional registration, stale nominated facts and an unplanned model citation. No benchmark claims extend beyond those synthetic labels. Compound recognition is conservative for unfamiliar syntax and currently looks for direct support within one card. The final-prose audit verifies corroborating evidence and does not establish general semantic entailment.
+
+The latest review finding was addressed by scoping saved draft parts to their advert, criteria and linked vacancy. Prior or unversioned text remains available for recovery in a separate panel. Its coverage does not appear as current. A Playwright journey replaces the advert with another that has the same components, verifies recovery and generates a separate draft for the new vacancy.
+
+Offline verification passed with 357 backend tests, 50 frontend smoke tests, three browser scenarios and a frontend build. The [live evaluation plan](LIVE_APPLICATION_EVALUATION.md) rehearsed six mocked writer requests, including a held-out 100-word case, with no chargeable requests.

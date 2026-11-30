@@ -95,15 +95,24 @@ def mock_response(**request):
     """Dry-run the real structured-output and grounding path without a client."""
     payload = json.loads(request["input"])
     cards = {row["id"]: row["facts"] for row in payload["evidence_cards"]}
-    paragraphs = []
+    groups = {}
     for row in payload["requirements"]:
         if not row["may_draft"]:
             continue
         card_id = row["evidence_ids"][0]
-        facts = [fact for fact in cards[card_id] if fact["field"] in {"actions", "outcome", "situation"}]
+        group = groups.setdefault(card_id, {"indices": [], "references": set()})
+        group["indices"].append(row["index"])
+        group["references"].update(row["planned_fact_ids"])
+    narrative_order = ["situation", "task", "actions", "authority_context", "outcome", "reflection"]
+    paragraphs = []
+    for card_id, group in groups.items():
+        facts = sorted(
+            (fact for fact in cards[card_id] if fact["fact_id"] in group["references"]),
+            key=lambda fact: narrative_order.index(fact["field"]),
+        )
         paragraphs.append({
             "text": " ".join(fact["text"] for fact in facts),
-            "requirement_indices": [row["index"]],
+            "requirement_indices": group["indices"],
             "evidence_ids": [card_id],
             "supporting_fact_ids": [fact["fact_id"] for fact in facts],
         })
@@ -127,10 +136,11 @@ def evaluate(models, budget, key=None):
     from fastapi.testclient import TestClient
 
     from backend.tests.synthetic_multi_essential import CASES, prose_evidence
+    from backend.tests.synthetic_planning_holdout import CASES as HELD_OUT_CASES
     from lib.settings import settings
     from routes import application_builder
 
-    cases = [CASES[0], CASES[1], CASES[2]]
+    cases = [CASES[0], HELD_OUT_CASES[0], CASES[2]]
     app = FastAPI()
     app.include_router(application_builder.router)
     report = []
@@ -203,7 +213,7 @@ def main():
             parser.error("Live evaluation requires an evaluation key, explicit model rates and an approved budget")
         maximum_estimate = 3 * sum(model.cost(INPUT_TOKEN_LIMIT, OUTPUT_TOKEN_LIMIT) for model in models)
         if maximum_estimate > budget_limit:
-            parser.error(f"Selected matrix could reserve up to USD {maximum_estimate}; reduce its rates or get approval for a higher budget")
+            parser.error(f"Selected matrix could reserve up to USD {maximum_estimate}; choose lower-cost models or get approval for a higher budget")
 
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     budget = Budget(budget_limit)

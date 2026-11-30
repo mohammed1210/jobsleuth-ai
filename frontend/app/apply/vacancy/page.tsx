@@ -24,7 +24,7 @@ import { APPLY_STAGES, canOpenApplyStage, hasUnresolvedJobSwitch, isImportedAdve
 const lines = (value: string) => value.split('\n').map((item) => item.trim()).filter(Boolean);
 const VACANCY_DRAFT_KEY = 'jobsleuth.apply.vacancyDraft.v2';
 const EVIDENCE_TARGET_KEY = 'jobsleuth.evidence.target.v1';
-const ANALYSIS_SCHEMA_VERSION = 4;
+const ANALYSIS_SCHEMA_VERSION = 5;
 const ANALYSIS_PENDING = 'Analysing your evidence and CV profile against the vacancy…';
 
 const evidenceFingerprint = (cards: EvidenceCard[]) => JSON.stringify([...cards].sort((a, b) => a.id.localeCompare(b.id)));
@@ -237,6 +237,7 @@ export default function VacancyApplyPage() {
         setAnalysisEvidenceFingerprint(null);
         setAnalysisInputFingerprintValue(null);
         setAnalysisProfileFingerprintValue(null);
+        setMessage('Matching has been updated. Reanalyse this vacancy before drafting.');
       }
     } catch {
       window.sessionStorage.removeItem(VACANCY_DRAFT_KEY);
@@ -1222,6 +1223,7 @@ export default function VacancyApplyPage() {
                 analysis={analysis}
                 evidence={evidence}
                 vacancyText={vacancyText}
+                draftContext={JSON.stringify([linkedSourceJobId, vacancyText, currentInputFingerprint])}
                 drafts={applicationDrafts}
                 saveDraft={(part, draft) => setApplicationDrafts((current) => ({ ...current, [part]: draft }))}
                 generation={draftGenerationRef.current}

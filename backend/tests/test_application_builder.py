@@ -27,6 +27,7 @@ def evidence_card() -> ApplicationEvidence:
 def test_word_target_uses_most_of_requested_budget_without_requiring_full_limit():
     assert _word_target(500) == (425, 475)
     assert _word_target(200) == (170, 190)
+    assert _word_target(100) == (85, 95)
 
 
 def test_application_builder_requires_authentication():
@@ -103,18 +104,23 @@ def test_deterministic_builder_uses_supported_evidence_and_reports_gap(monkeypat
     assert data["provider"] == "deterministic-grounded-v2"
     assert data["fallback_reason"] == "openai_RateLimitError"
     assert any("not a submission-ready application" in warning for warning in data["warnings"])
-    assert card.actions[0] in data["draft"]
+    assert card.authority_context in data["draft"]
+    assert card.outcome in data["draft"]
     assert data["coverage"][0]["status"] == "covered"
     assert data["coverage"][1]["status"] == "evidence-gap"
     assert any("specialist qualification" in warning for warning in data["warnings"])
 
 
 def test_fallback_adds_sentence_boundaries_to_evidence_fragments():
-    card = evidence_card().model_copy(update={"actions": ["I contacted senior colleagues", "I checked the policy"]})
-    requirement = ApplicationRequirement(text="Work within appropriate authority", match_strength="strong", evidence_ids=[card.id])
-    paragraphs = deterministic_draft([requirement], {card.id: card}, "Officer", 200)
-    text = paragraphs[0]["text"]
-    assert "I contacted senior colleagues. I checked the policy." in text
+    card = evidence_card().model_copy(update={
+        "actions": ["I checked incident registers", "I explained the scheduling change"],
+    })
+    requirements = [
+        ApplicationRequirement(text=text, match_strength="strong", evidence_ids=[card.id])
+        for text in ("Experience checking incident registers", "Ability to explain the scheduling change")
+    ]
+    paragraphs = deterministic_draft(requirements, {card.id: card}, "Officer", 200)
+    assert "I checked incident registers. I explained the scheduling change." in paragraphs[0]["text"]
 
 
 def test_same_evidence_is_composed_once_for_multiple_requirements(monkeypatch):
@@ -248,7 +254,8 @@ def test_cover_letter_fallback_has_cover_letter_framing(monkeypatch):
     assert data["provider"] == "deterministic-grounded-cover-letter-v1"
     assert data["draft"].startswith("I am applying for the Operations Manager role at Example Security.")
     assert data["draft"].endswith("Thank you for considering my application.")
-    assert card.actions[0] in data["draft"]
+    assert card.authority_context in data["draft"]
+    assert card.outcome in data["draft"]
     assert data["word_count"] <= 500
 
 

@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from typing import Any, Literal
 
+from lib.transferable_capabilities import requires_professional_registration
+
 Category = Literal["eligibility", "essential", "desirable", "trainable", "practical"]
 
 
@@ -632,7 +634,9 @@ def deterministic_extract(vacancy_text: str) -> list[dict[str, Any]]:
             items.append(_item(line, "trainable", 0.96))
             continue
 
-        has_credential = any(cue in lowered for cue in credential_cues)
+        has_credential = any(cue in lowered for cue in credential_cues) or (
+            section in {"essential", "eligibility"} and requires_professional_registration(line)
+        )
         credential_negated = has_credential and bool(
             re.search(
                 r"\b(?:not\s+(?:required|essential|mandatory|needed)|(?:do|does)\s+not\s+require)\b",
