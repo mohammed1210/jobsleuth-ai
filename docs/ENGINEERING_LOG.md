@@ -102,3 +102,24 @@ The earlier 100-pairing benchmark retained 50/50 supported essential coverage. S
 The latest review finding was addressed by scoping saved draft parts to their advert, criteria and linked vacancy. Prior or unversioned text remains available for recovery in a separate panel. Its coverage does not appear as current. A Playwright journey replaces the advert with another that has the same components, verifies recovery and generates a separate draft for the new vacancy.
 
 Offline verification passed with 357 backend tests, 50 frontend smoke tests, three browser scenarios and a frontend build. The [live evaluation plan](LIVE_APPLICATION_EVALUATION.md) rehearsed six mocked writer requests, including a held-out 100-word case, with no chargeable requests.
+
+## 2026-11-30 · Assignment 001 Phase 4
+
+The independent review found two defects. A negated object could count as positive evidence for matching and drafting. The authority check could also lose the candidate's ownership of a coordinated action. Matching, planning and coverage now exclude negated action evidence, including a semantic citation that disclaims the action. The writer follows clear first-person authority chains and stops at a new actor or subordinate action. Regression cases cover a valid candidate approval, manager approval, observed actions, negated approvals and negated objects.
+
+| Verification | Actual Phase 4 result |
+| --- | --- |
+| Backend offline suite | 367 passed |
+| Frontend smoke suite | 50 passed |
+| Browser and frontend build | Three Playwright scenarios passed and the build succeeded |
+| Isolated database bootstrap and RLS | Passed locally |
+| Account boundaries | Zero cross-account visibility, updates or mismatched inserts in the isolated evidence controls |
+| Original and held-out multi-essential benchmark | 30/30 strong, 30/30 substantive prose and 30/30 audited |
+| Broader deterministic benchmark | 50/50 supported coverage across 100 candidate–vacancy pairings |
+| Critical eligibility and prohibited claims | Zero in the labelled benchmarks |
+| Model-blind writer rehearsal | Six accepted mock drafts, six within word cap, zero real AI results |
+| Three-stage journey rehearsal | Three mocked requests through real extraction, semantic matching and writing adapters. Two of three supported essentials in prose and audit |
+
+In the museum journey, extraction recovered all three authored essentials and the expected eligibility condition. The matcher returned only partial support for the criterion that combines office administration with telephone enquiries across two cards. Draft planning omitted that compound while retaining the two directly supported essentials. This confirms the known one-card constraint and identifies a concrete limitation for unrestricted release. The negated lookalike was excluded from positive coverage. The journey awaits separate live approval.
+
+The owner approved the writer comparison as six requests with a USD 1 estimated ceiling. The dedicated key was unavailable in the workspace, so no live requests were made. Blind quality scores, supported coverage, grounding errors, live success and fallback rates, latency, token usage and actual estimated cost remain unmeasured. The [live plan](LIVE_APPLICATION_EVALUATION.md) records public rates, cost assumptions and the migration dates for the existing model defaults. The [release checklist](APPLICATION_RELEASE_READINESS.md) records remaining gates, rollback and the five-user pilot. The PR remains a draft until the live gate and release scope are accepted.

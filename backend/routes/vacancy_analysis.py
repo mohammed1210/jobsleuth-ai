@@ -19,6 +19,7 @@ from lib.evidence_matching import (
     requires_personal_management_scope,
     requires_school_setting_experience,
 )
+from lib.evidence_language import affirmative_action_clauses
 from lib.evidence_semantic_batch import semantic_assess_batch
 from lib.transferable_capabilities import requires_personal_credential, transferable_requirement_gaps
 from routes.candidate_profile import CandidateProfileData
@@ -370,7 +371,15 @@ async def vacancy_analysis(request: AnalysisRequest, authorization: str | None =
                 grounded_gaps = transferable_requirement_gaps(requirement.text, card)
                 if len(independent_criterion_parts(requirement.text)) > 1 and not complete_action_support(requirement.text, card):
                     grounded_gaps.append("Which example demonstrates each explicitly stated part of this requirement?")
-                if not any(str(action).strip() for action in card.actions):
+                cited_actions = [
+                    fact["text"] for fact in assessment.get("supporting_facts", [])
+                    if fact.get("field") in {"actions", "authority_context", "task"}
+                ]
+                if cited_actions and not any(
+                    clause for action in cited_actions for clause in affirmative_action_clauses(action)
+                ):
+                    grounded_gaps.append("The cited actions disclaim the required activity.")
+                if not any(clause for action in card.actions for clause in affirmative_action_clauses(action)):
                     grounded_gaps.append("Personal actions are not recorded clearly enough.")
                 if not card.outcome.strip():
                     grounded_gaps.append("Outcome or impact is not recorded.")

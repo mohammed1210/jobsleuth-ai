@@ -19,6 +19,8 @@ from lib.evidence_matching import (
 )
 from lib.transferable_capabilities import requires_personal_credential, transferable_requirement_gaps
 
+from lib.evidence_language import affirmative_action_clauses
+
 NARRATIVE_FIELDS = ("situation", "task", "actions", "authority_context", "outcome", "reflection")
 ACTION_FIELDS = frozenset({"actions", "authority_context"})
 _DESCRIPTORS = {"experience", "excellent", "demonstrat", "strong", "ability", "good", "skills"}
@@ -90,7 +92,10 @@ def written_facts_support(requirement: str, facts: tuple[SourceFact, ...]) -> bo
         return False
     match = deterministic_match(requirement, card)
     terms = _tokens(requirement) - _DESCRIPTORS
-    action_terms = _tokens(" ".join([*card.actions, card.authority_context]))
+    action_terms = _tokens(" ".join(
+        clause for action in [*card.actions, card.authority_context]
+        for clause in affirmative_action_clauses(action)
+    ))
     if not terms & action_terms:
         return False
     relevant = action_terms | _tokens(card.outcome)

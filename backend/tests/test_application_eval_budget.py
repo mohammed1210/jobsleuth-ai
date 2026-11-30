@@ -8,6 +8,8 @@ from backend.scripts.evaluate_application_engine import (
     OUTPUT_TOKEN_LIMIT,
     Budget,
     InstrumentedResponses,
+    blind_packets,
+    generation_status,
     parse_model,
 )
 
@@ -26,7 +28,7 @@ def test_budget_prevents_dispatch_and_usage_is_reported_from_provider_metadata()
     adapter = InstrumentedResponses(model, budget, provider)
     adapter.create(model="production-default", max_output_tokens=5000, store=True, input="synthetic")
     provider.assert_called_once_with(model="synthetic", max_output_tokens=OUTPUT_TOKEN_LIMIT,
-                                     store=False, input="synthetic")
+                                     store=False, service_tier="default", input="synthetic")
     assert adapter.requests[0]["estimated_usd"] == "0.00028"
     assert adapter.requests[0]["reasoning_tokens"] == 30
     assert adapter.requests[0]["cached_input_tokens"] == 20
@@ -46,3 +48,22 @@ def test_six_request_cap_holds_even_with_large_budget():
     with pytest.raises(RuntimeError, match="budget"):
         adapter.create(input="synthetic")
     assert budget.calls == provider.call_count == 6
+
+
+
+def test_blind_packet_hides_metadata_and_excludes_fallback():
+    rows = [
+        {"case": "clinic", "draft": "A synthetic response.", "model": "premium-model",
+         "provider": "openai-grounded-v1", "generation_status": "mock_ai_success"},
+        {"case": "clinic", "draft": "The fallback excerpt.", "model": "less-expensive-model",
+         "provider": "deterministic-grounded-v2", "generation_status": "fallback"},
+    ]
+    manifest, packet = blind_packets(rows, {"clinic": {"word_limit": 100}}, shuffle=lambda provided: None)
+    assert len(manifest) == 2
+    assert len(packet["samples"]) == 1
+    assert packet["samples"][0]["sample"] == manifest[0]["sample"]
+    assert not {"model", "provider", "generation_status", "provider_usage"} & packet["samples"][0].keys()
+    assert generation_status({"can_generate": True, "draft": "Fallback", "provider": "deterministic-grounded-v2",
+                              "fallback_reason": "unavailable"}, live=True) == "fallback"
+    assert generation_status({"can_generate": True, "draft": "Synthetic", "provider": "openai-grounded-v1",
+                              "fallback_reason": None}, live=False) == "mock_ai_success"

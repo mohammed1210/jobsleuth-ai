@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from lib.evidence_language import owned_authority_verbs
+
 _ALLOWED_FIELDS = {
     "title",
     "situation",
@@ -125,20 +127,20 @@ def _repair_numeric_grounding(
 
 
 def _authority_claims_supported(paragraph: str, facts: list[dict[str, str]]) -> bool:
-    for support_terms in _AUTHORITY_VERBS:
-        verb_pattern = "|".join(re.escape(term) for term in support_terms)
-        claimed = re.search(rf"\bI\s+(?:personally\s+|directly\s+)?(?:{verb_pattern})\b", paragraph, re.I)
-        if not claimed:
-            continue
-        # The record has to identify the applicant as actor. For example,
-        # "the director approved it" cannot justify "I approved it".
-        owned = re.compile(
-            rf"(?:^\s*|\bI\s+)(?:personally\s+|directly\s+)?(?:{verb_pattern})\b(?!\s+by\b)",
-            re.I,
-        )
-        if not any(fact["field"] in {"actions", "authority_context"} and owned.search(fact["text"]) for fact in facts):
-            return False
-    return True
+    vocabulary = {verb for family in _AUTHORITY_VERBS for verb in family}
+    claimed = owned_authority_verbs(paragraph, vocabulary)
+    if not claimed:
+        return True
+    recorded: set[str] = set()
+    for fact in facts:
+        if fact["field"] in {"actions", "authority_context"}:
+            recorded.update(owned_authority_verbs(
+                fact["text"], vocabulary, allow_fragments=fact["field"] == "actions",
+            ))
+    return all(
+        claimed.isdisjoint(family) or not recorded.isdisjoint(family)
+        for family in _AUTHORITY_VERBS
+    )
 
 
 def validate_ai_paragraph_detailed(

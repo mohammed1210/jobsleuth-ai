@@ -154,7 +154,7 @@ def semantic_assess_batch(
 
         client = OpenAI(api_key=settings.OPENAI_API_KEY, timeout=30.0, max_retries=0)
         response = client.chat.completions.create(
-            model="gpt-4o-mini",
+            model=settings.OPENAI_VACANCY_MODEL,
             response_format={"type": "json_schema", "json_schema": {"name": "grounded_match_batch", "strict": True, "schema": _RESPONSE_SCHEMA}},
             temperature=0,
             max_tokens=4800,

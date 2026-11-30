@@ -1,41 +1,56 @@
-# Bounded live application writer evaluation
+# Live Application Engine evaluation
 
-## Offline rehearsal
+## Round A · bounded, blind writer comparison
 
-Run from the repository root in an isolated environment with no production credentials.
+Compare the same clinic cover letter, 100-word rail supervisor supporting statement and Civil Service criteria response. Each fixture has three supported essentials and an unsupported criterion. Both models receive the same criterion evidence plan and reasoning setting. Two reviewers score the same anonymised outputs before the coordinator reveals the model key.
+
+The owner approved this six-request round at a USD 1 estimated ceiling. The runner requires a dedicated evaluation-project key in `JOBSLEUTH_EVAL_OPENAI_API_KEY`. Keep the key in the environment's secret manager and out of reports, shell history and chat. The runner defaults to mocks. Use the live flag only for the approved round.
 
 ```sh
 python -m backend.scripts.evaluate_application_engine \
-  --model synthetic-a,1,2 --model synthetic-b,2,4 \
-  --output /tmp/jobsleuth-synthetic-review.json
+  --model gpt-6.1-terra,1,5 --model gpt-5.2-2025-12-11,1.75,14 \
+  --max-estimated-usd 1 \
+  --output /tmp/jobsleuth-writer-manifest.json \
+  --blind-output /tmp/jobsleuth-writer-review.json
 ```
 
-This rehearsal uses synthetic rates and responses for six comparisons. The real writer's evidence planner, structured-output validation and application quality checks still run. The mocked response uses only the planner's approved criterion-specific facts. Usage and cost based on billed tokens remain blank. The optional packet contains only synthetic inputs' resulting prose and diagnostics.
+Add `--allow-live-api` for the approved run with the dedicated key. Use a separate output directory for each real or mocked run. Share only the blind review file with reviewers. Keep the manifest private until ratings are complete. It maps sample IDs to models and contains the provider outcome, latency, token counts and cost estimate. Randomised sample IDs and missing results prevent fallback excerpts from entering the writing score.
 
-## First authorised live round
-
-1. Choose two models supporting the existing Responses API structured-output and reasoning options. Record model snapshots when available and verify their input and output prices at approval time.
-2. Use a separate evaluation project with an approved spend alarm or limit and a dedicated key in `JOBSLEUTH_EVAL_OPENAI_API_KEY`. Supply explicit model rates and the approved estimated-dollar ceiling. For example, after populating the three shell variables from the approval record:
-
-   ```sh
-   python -m backend.scripts.evaluate_application_engine --allow-live-api \
-     --model "$JOBSLEUTH_EVAL_MODEL_A" --model "$JOBSLEUTH_EVAL_MODEL_B" \
-     --max-estimated-usd "$JOBSLEUTH_EVAL_MAX_USD" \
-     --output /tmp/jobsleuth-live-writer-review.json
-   ```
-
-3. Compare the same three cases for each model: a clinic cover letter, a held-out 100-word rail supervisor supporting statement and a Civil Service criteria response. Each uses three supported essentials and one labelled gap. Extraction and matching are held constant through labelled reference evidence. Both models receive the same source plan. Note whether a compressed response preserves the action, outcome and authority needed for each criterion. Authentication is mocked, and only the application writer route is mounted.
-4. Inspect actual provider, fallback reason, wall-clock and provider latency, input/output tokens, cached and reasoning-token details, and estimated cost at the supplied rates. Reservations use a UTF-8 byte estimate plus protocol headroom. Limits are six requests, 24,000 estimated input tokens and 1,600 output tokens per request, with SDK retries disabled and a 45-second per-request timeout. The estimate is a local control, not a provider billing guarantee. Missing usage is recorded as unknown.
-5. Review drafts independently of model names with two reviewers. Score each dimension from 1 to 5. A 1 denotes unusable output, 3 denotes useful output needing material edits, and 5 denotes professional output requiring only a factual check. Record the exact phrases that justify each score.
-
-| Dimension | Review standard |
+| Dimension | Scoring method |
 | --- | --- |
-| Grounding | Check every material qualification, duty, decision, outcome and number against the supplied facts. Mark any unsupported claim and any change in who did the work. |
-| Coverage | Mark each essential as substantively addressed, partial or omitted in the final prose. Treat exact markers and audit links as evidence for review. |
-| Role relevance | Check the link between each example and the target role. Flag generic praise and unsupported motivation. |
-| Professional quality | Assess natural phrasing, coherence, specificity and readability. Check the role-appropriate opening and closing for letters and the situation, action and result for behaviours. |
-| Readiness | Confirm the actual word limit, suitability for the requested document, and the severity of any remaining edits. |
+| Professional writing | Rate natural phrasing, clarity, tone and coherence from 1 to 5. |
+| Role relevance | Rate how specifically the prose connects the candidate's actions to the advertised job from 1 to 5. |
+| Completeness | Rate whether the result is coherent, contains a substantive body and reads like the requested document from 1 to 5. |
+| Substantive coverage | For each genuinely supported essential, record covered, partial or omitted. Cite the precise text. Absent criteria get no coverage credit. |
+| Grounding | Check every material claim against the source cards. Count claims checked and list any unsupported or overstated qualification, authority, achievement, quantity or outcome. |
+| Word cap | Verify the visible word count against the fixture's limit. Compare the count with the manifest after unblinding. |
 
-Exclude deterministic fallbacks from model prose scores and report the fallback rate separately. Report verified material claims and independently assessed supported-essential coverage by model, together with latency and costs. Investigate every fabrication and prioritise a model only after reviewing all cases. Three cases support an initial decision about whether to widen the study. Live extraction, semantic retrieval and performance on a pilot population require separate evaluation.
+Use 1 for unusable, 3 for substantial edits and 5 for submission-quality language subject to factual review. Reconcile scorer disagreements against the advert and evidence before revealing the key. Report AI success, labelled fallback and no draft as separate outcomes. Every request, including a failed or rejected generation, counts toward latency and cost. Report all three observed latencies per model and their median since this sample cannot establish a reliable percentile. Use provider-reported input and output token usage and the dated prices. Missing usage is unknown. Exact prose markers and runtime audit flags are diagnostics for human review.
 
-The comparison runner defaults to offline. No chargeable run has been performed.
+Proposed writer gate for final review requires all three accepted AI drafts, at least 90% independent substantive coverage across the nine supported essentials, zero material grounding failures, and every draft within its word cap. Require a median of at least 4 for each writing dimension, subject to owner acceptance of measured latency and cost. These are pilot selection criteria for a small synthetic sample.
+
+## Candidate models and cost assumptions
+
+GPT-6.1 Terra is the cost-first candidate and OpenAI's recommended replacement for GPT-5 mini, which is scheduled to retire on 11 December 2026. GPT-5.2 is the higher-priced writing challenger. Choose a release writer only after blind scoring and a staged smoke check. The backend can select the approved writer through `OPENAI_APPLICATION_MODEL`. Recheck model availability and current standard rates before running. [Terra model and prices](https://developers.openai.com/api/docs/models/gpt-6.1-terra) · [GPT-5.2 model and prices](https://developers.openai.com/api/docs/models/gpt-5.2) · [OpenAI deprecations](https://developers.openai.com/api/docs/deprecations)
+
+| Model | Standard USD per million input / output tokens | Example USD per 1,000 writer requests |
+| --- | ---: | ---: |
+| GPT-6.1 Terra | 1.00 / 5.00 | 8.50 |
+| GPT-5.2 | 1.75 / 14.00 | 20.13 |
+| GPT-4o mini for extraction and matching | 0.15 / 0.60 | 2.10 per 1,000 two-stage journeys |
+
+Writer examples assume 3,500 input and 1,000 output tokens including reasoning. The two-stage journey example assumes 2,500 input and 750 output for extraction, and 4,500 input and 1,000 output for matching. A one-pass journey would be approximately USD 10.60 per 1,000 with Terra or USD 22.23 with GPT-5.2 under those assumptions. These figures exclude infrastructure, repeat runs, taxes and any cache adjustments. Scale operating estimates by observed usage, retries, fallback requests and the expected customer journey mix. [GPT-4o mini model and prices](https://developers.openai.com/api/docs/models/gpt-4o-mini)
+
+The six-request writer envelope reserves at most USD 0.2892 at the listed uncached Standard rates and per-request caps of 24,000 estimated input tokens and 1,600 output tokens. The estimator uses UTF-8 bytes plus protocol headroom. Live reports estimate Standard charges from returned token counts and record cached and reasoning detail. Billing, cache writes and any account pricing should be reconciled against the dedicated evaluation project. The local reservation is an estimate. Use an approved project spend alert or limit. The client uses the Standard service tier, no SDK retries and a 45-second request timeout.
+
+## Round B · separate extraction-to-draft journey
+
+The museum visitor services fixture couples office administration and telephone enquiries into one essential. Separate genuine cards prove the two components and a lookalike card explicitly disclaims both. Two other essential criteria have direct evidence. Run the real endpoints together and inspect extraction source fidelity, confirmed eligibility, semantic rankings, final prose and the audit for the split criterion. Record whether each stage used a model or fallback, and trace missing coverage back to the stage where it was lost.
+
+```sh
+python -m backend.scripts.evaluate_application_journey \
+  --chat-model gpt-4o-mini,0.15,0.60 --writer-model gpt-6.1-terra,1,5 \
+  --max-estimated-usd 1 --output /tmp/jobsleuth-journey-review.json
+```
+
+This command is offline. `--allow-live-journey` additionally requires separate approval for at most three requests, a dedicated key, explicit model rates and a budget. The writer approval applies only to Round A. GPT-4o mini is scheduled to retire on 14 January 2027. Use the existing model only while available for the separately authorised baseline. OpenAI lists GPT-6 Luna as its replacement. Verify the candidate with the actual chat adapter and its structured-output parameters before setting `OPENAI_VACANCY_MODEL` for a release. [OpenAI deprecations](https://developers.openai.com/api/docs/deprecations) Output caps are 1,200 tokens for extraction, 2,000 for matching and 1,600 for drafting. The provisional reservation at the listed rates is at most USD 0.04112. If the combined compound remains unaddressed, report the limitation even when the other criteria and safeguards check out. Reviewers should also verify that separate episodes have not been merged into a fabricated joint achievement.

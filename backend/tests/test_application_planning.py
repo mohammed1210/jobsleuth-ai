@@ -176,3 +176,82 @@ def test_semantic_writer_cannot_turn_unplanned_source_facts_into_criterion_suppo
     )
     assert paragraphs is None
     assert reason == "no_validated_paragraphs_invalid_fact_ids"
+
+
+@pytest.mark.parametrize("clause", [
+    "I reviewed neither inventory logs nor shipment records.",
+    "I reviewed no inventory logs.",
+    "I never reviewed inventory logs.",
+])
+def test_negated_inventory_review_is_neither_strong_nor_covered(monkeypatch, clause):
+    criterion = "Experience reviewing inventory logs"
+    card = ApplicationEvidence(
+        id="negated", situation="The team discussed reviewing inventory logs.",
+        actions=[clause], outcome="Inventory logs were passed to another officer.",
+    )
+    assert deterministic_match(criterion, card)["strength"] != "strong"
+    monkeypatch.setattr("routes.application_builder.semantic_application_draft", lambda *a, **k: (None, "offline"))
+    result = client.post("/application-builder", headers=HEADERS, json={
+        "requirements": [{"text": criterion, "match_strength": "strong", "evidence_ids": [card.id]}],
+        "evidence_cards": [card.model_dump()],
+    }).json()
+    assert result["coverage"][0]["status"] != "covered"
+
+
+@pytest.mark.parametrize(("record", "prose", "allowed"), [
+    (
+        "I compared supplier quotes and approved the purchase.",
+        "I approved the purchase after comparing supplier quotes.",
+        True,
+    ),
+    (
+        "I compared supplier quotes, then the unit manager approved the purchase.",
+        "I compared supplier quotes and approved the purchase.",
+        False,
+    ),
+    (
+        "I asked the unit manager to compare supplier quotes and approve the purchase.",
+        "I approved the purchase after comparing supplier quotes.",
+        False,
+    ),
+    (
+        "I compared supplier quotes and approved neither purchase.",
+        "I approved the purchase after comparing supplier quotes.",
+        False,
+    ),
+])
+def test_authority_coordination_requires_the_same_affirmative_actor(record, prose, allowed):
+    card = ApplicationEvidence(id="ownership", actions=[record])
+    paragraph = {
+        "text": prose,
+        "requirement_indices": [0],
+        "evidence_ids": [card.id],
+        "supporting_facts": [{"evidence_id": card.id, "field": "actions", "text": record}],
+    }
+    assert (validate_ai_paragraph(paragraph, {card.id: card}, 1) is not None) is allowed
+
+
+def test_semantic_upgrade_cannot_use_negated_facts_beside_unrelated_positive_action(monkeypatch):
+    criterion = "Experience reviewing inventory logs"
+    denied = "I reviewed neither inventory logs nor shipment records."
+    card = ApplicationEvidence(
+        id="mixed", situation="The team discussed reviewing inventory logs.",
+        actions=[denied, "I arranged a routine team meeting."],
+        outcome="Inventory logs were passed to another officer.",
+    )
+
+    def semantic(entries):
+        assert entries
+        return {0: {card.id: {
+            "strength": "strong", "score": 95, "confidence": .95, "why": "Cited a negated action.", "gaps": [],
+            "supporting_facts": [{"field": "actions", "text": denied}], "signals": {},
+        }}}
+
+    monkeypatch.setattr("routes.vacancy_analysis.semantic_assess_batch", semantic)
+    data = client.post("/vacancy-analysis", headers=HEADERS, json={
+        "job": {"title": "Records Officer"},
+        "requirements": [{"text": criterion, "category": "essential"}],
+        "evidence_cards": [card.model_dump()],
+    }).json()
+    assert data["requirements"][0]["match_strength"] == "partial"
+    assert any("disclaim" in gap for gap in data["requirements"][0]["evidence"][0]["gaps"])

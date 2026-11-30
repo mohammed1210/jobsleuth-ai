@@ -8,7 +8,7 @@ from typing import Any
 from lib.application_plan import ACTION_FIELDS, EvidencePlan, SourceFact, plan_application, written_facts_support
 from lib.evidence_matching import _tokens
 
-_NEGATION = re.compile(r"\b(?:not|never|without|didn[’']t|couldn[’']t)\b", re.I)
+from lib.evidence_language import has_negation
 
 
 def _clean_sentence(value: str) -> str:
@@ -44,7 +44,7 @@ def _fact_appears_in_prose(fact: str, prose: str, *, exact: bool) -> bool:
     terms = _tokens(fact)
     # Keep corroboration inside a sentence and reject polarity changes.
     for sentence in re.split(r"(?<=[.!?])\s+|\n+", prose):
-        if bool(_NEGATION.search(fact)) != bool(_NEGATION.search(sentence)):
+        if has_negation(fact) != has_negation(sentence):
             continue
         if " ".join(fact.casefold().split()) in " ".join(sentence.casefold().split()):
             return True

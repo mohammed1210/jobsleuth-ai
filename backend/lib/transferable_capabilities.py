@@ -10,6 +10,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from lib.evidence_language import affirmative_action_clauses
+
 
 def _match(pattern: str, value: str) -> bool:
     return bool(re.search(pattern, value, flags=re.IGNORECASE))
@@ -149,17 +151,11 @@ def has_telephone_requirement_gap(requirement: str, card: Any) -> bool:
 
 
 def _action_text(card: Any) -> str:
-    actions = [
-        str(item).strip()
-        for item in (getattr(card, "actions", []) or [])
-        if str(item).strip()
-    ]
-    # A phrase disclaiming an action must not supply positive proof for it.
-    return " ".join(
-        action for action in actions
-        if not _match(r"\b(?:I|we)\s+(?:did\s+not|didn't|never|could\s+not)\b", action)
+    # Preserve sentence boundaries for ownership and deadline checks.
+    return ". ".join(
+        clause for item in (getattr(card, "actions", []) or [])
+        for clause in affirmative_action_clauses(str(item))
     )
-
 
 
 def has_compound_accuracy_deadline_gap(requirement: str, card: Any) -> bool:

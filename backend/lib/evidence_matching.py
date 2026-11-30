@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from lib.application_grounding import field_values
+from lib.evidence_language import affirmative_action_clauses
 from lib.transferable_capabilities import (
     requires_personal_credential,
     transferable_action_support,
@@ -108,7 +109,7 @@ def _support_signals(requirement: str, card: Any) -> dict[str, Any]:
     ])
     tag_overlap = sorted(wanted & _tokens(tags_text))
 
-    action_text = " ".join(str(value) for value in (getattr(card, "actions", []) or []))
+    action_text = " ".join(clause for action in field_values(card, "actions") for clause in affirmative_action_clauses(action))
     action_overlap = sorted(wanted & _tokens(action_text))
     outcome_overlap = sorted(wanted & _tokens(str(getattr(card, "outcome", "") or "")))
     authority_text = str(getattr(card, "authority_context", "") or "")
@@ -208,8 +209,8 @@ def has_personal_management_scope(card: Any) -> bool:
     )
     return any(
         direct_management.search(value) or delegated_to_people.search(value)
-        for value in values
-        if value.strip()
+        for text in values
+        for value in affirmative_action_clauses(text)
     )
 
 
@@ -294,7 +295,7 @@ def _specific_personal_action(requirement: str, card: Any) -> bool:
         return False
     verb = _normalise_token(requested[1])
     for action in field_values(card, "actions"):
-        for clause in re.split(r"[.!?;\n]", action):
+        for clause in affirmative_action_clauses(action):
             evidence = re.match(r"^\s*I\s+([a-z-]+)\s+([^,]+)", clause, re.I)
             if not evidence or not evidence[1].casefold().endswith("ed"):
                 continue
@@ -378,7 +379,7 @@ def deterministic_match(requirement: str, card: Any) -> dict[str, Any]:
     if credential:
         score = 0.0
     strength = _strength(score)
-    has_actions = bool(getattr(card, "actions", []) and any(str(value).strip() for value in getattr(card, "actions", []) or []))
+    has_actions = any(clause for action in field_values(card, "actions") for clause in affirmative_action_clauses(action))
     has_outcome = bool(str(getattr(card, "outcome", "") or "").strip())
     if strength == "strong" and not (has_actions and has_outcome):
         strength = "partial"

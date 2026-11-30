@@ -70,7 +70,7 @@ def semantic_extract(vacancy_text: str) -> list[dict[str, Any]] | None:
 
         client = OpenAI(api_key=settings.OPENAI_API_KEY)
         response = client.chat.completions.create(
-            model="gpt-4o-mini",
+            model=settings.OPENAI_VACANCY_MODEL,
             response_format={"type": "json_object"},
             messages=[
                 {
