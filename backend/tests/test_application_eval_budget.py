@@ -7,8 +7,10 @@ import pytest
 from backend.scripts.evaluate_application_engine import (
     OUTPUT_TOKEN_LIMIT,
     Budget,
+    EvaluationAuthenticationError,
     InstrumentedResponses,
     blind_packets,
+    evaluate,
     generation_status,
     parse_model,
 )
@@ -48,6 +50,25 @@ def test_six_request_cap_holds_even_with_large_budget():
     with pytest.raises(RuntimeError, match="budget"):
         adapter.create(input="synthetic")
     assert budget.calls == provider.call_count == 6
+
+
+@pytest.mark.parametrize("status", [401, 403])
+def test_writer_stops_at_first_authentication_failure(monkeypatch, status):
+    error = RuntimeError("provider response with private content")
+    error.status_code = status
+    create = Mock(side_effect=error)
+    client = SimpleNamespace(responses=SimpleNamespace(create=create), close=Mock())
+    constructor = Mock(return_value=client)
+    monkeypatch.setattr("openai.OpenAI", constructor)
+    budget = Budget(Decimal("5"))
+
+    with pytest.raises(EvaluationAuthenticationError, match=f"1 dispatched request.*HTTP {status}") as caught:
+        evaluate([parse_model("one,1,2"), parse_model("two,1,2")], budget, key="synthetic-test-key")
+
+    assert "private content" not in str(caught.value)
+    assert budget.calls == create.call_count == 1
+    assert constructor.call_args.kwargs["max_retries"] == 0
+    client.close.assert_called_once_with()
 
 
 

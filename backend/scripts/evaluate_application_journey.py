@@ -14,6 +14,7 @@ from backend.scripts.evaluate_application_engine import (
     INPUT_TOKEN_LIMIT,
     OUTPUT_TOKEN_LIMIT,
     Budget,
+    EvaluationAuthenticationError,
     InstrumentedResponses,
     Model,
     generation_status,
@@ -139,6 +140,7 @@ def evaluate_journey(chat_model, writer_model, budget, key=None):
         started = perf_counter()
         with patch("openai.OpenAI", return_value=transport):
             response = api.post(path, json=body)
+        adapter.check_authentication()
         latency[stage] = round((perf_counter() - started) * 1000)
         response.raise_for_status()
         return response.json()
@@ -235,7 +237,10 @@ def main():
     synthetic = Model("synthetic", Decimal(1), Decimal(1))
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     with isolated_directory():
-        report = evaluate_journey(args.chat_model or synthetic, args.writer_model or synthetic, Budget(limit, max_calls=3), key)
+        try:
+            report = evaluate_journey(args.chat_model or synthetic, args.writer_model or synthetic, Budget(limit, max_calls=3), key)
+        except EvaluationAuthenticationError as error:
+            parser.exit(1, f"{error}\n")
     if args.output:
         args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({key: value for key, value in report.items() if key != "draft"}, indent=2))

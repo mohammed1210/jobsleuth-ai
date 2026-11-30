@@ -2,7 +2,7 @@
 
 ## Decision
 
-PR #126 can be reviewed for its offline engineering changes. Final release sign-off requires the approved live writer run, blind ratings, selection of an available writer model, and a scoped decision on the distributed-evidence limitation. This checklist is for a future authorised release. The assignment leaves production and payment configuration untouched.
+PR #126 can be reviewed for its offline engineering changes. Independently worded capabilities can now use separate Evidence Bank examples. Criteria that share timing, authority or setting still need an example that demonstrates the combined scope. Final release sign-off requires the approved live writer run, blind ratings and selection of an available writer model. The end-to-end model journey has a separate approval. This checklist is for a future authorised release.
 
 ## Before approval
 
@@ -36,7 +36,7 @@ Run an invite-only, moderated pilot in a non-production environment after the ow
 | P1 | Paste a clinic advert and draft a cover letter | Clear reason for the recommendation and a credible role-specific body |
 | P2 | Upload a synthetic CV and draft a 100-word supporting statement | Appropriate use of CV signals, word-cap compliance and usable audit |
 | P3 | Complete a Civil Service behaviour response and switch sections | Retained edits and distinct evidence for each section |
-| P4 | Read a vacancy with a mandatory credential and an unknown answer, then use a qualifying fixture with split evidence | Eligibility clarity and visibility of an unresolved compound |
+| P4 | Read a vacancy with a mandatory credential and an unknown answer, then use a qualifying fixture with split evidence | Eligibility clarity and separate examples for independently supported components |
 | P5 | Edit the advert after drafting, restore the old text, and sign out before the moderator enters a second synthetic account | Draft provenance, recovery and isolation |
 
 Give each participant the same starting instructions. Ask them to think aloud, record whether they completed the assigned flow without intervention and collect 1–5 ratings for trust, relevance and professional quality. Ask which evidence claim they verified and what would prevent them using the draft. Record participant code, fixture, elapsed time, help needed, outcome, ratings and defect category. Summarise counts rather than extrapolating from five people.

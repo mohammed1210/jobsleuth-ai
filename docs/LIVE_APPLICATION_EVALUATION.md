@@ -4,17 +4,17 @@
 
 Compare the same clinic cover letter, 100-word rail supervisor supporting statement and Civil Service criteria response. Each fixture has three supported essentials and an unsupported criterion. Both models receive the same criterion evidence plan and reasoning setting. Two reviewers score the same anonymised outputs before the coordinator reveals the model key.
 
-The owner approved this six-request round at a USD 1 estimated ceiling. The runner requires a dedicated evaluation-project key in `JOBSLEUTH_EVAL_OPENAI_API_KEY`. Keep the key in the environment's secret manager and out of reports, shell history and chat. The runner defaults to mocks. Use the live flag only for the approved round.
+The owner approved this six-request round at a USD 5 estimated ceiling. It uses the dedicated evaluation-project HTTP secret `JOBSLEUTH_EVAL_OPENAI_API_KEY` scoped to `api.openai.com`. Before running live, verify that the active environment status lists the binding and grants that host, and check presence in the runner process without displaying the value. The runner defaults to mocks.
 
 ```sh
 python -m backend.scripts.evaluate_application_engine \
   --model gpt-6.1-terra,1,5 --model gpt-5.2-2025-12-11,1.75,14 \
-  --max-estimated-usd 1 \
+  --max-estimated-usd 5 \
   --output /tmp/jobsleuth-writer-manifest.json \
   --blind-output /tmp/jobsleuth-writer-review.json
 ```
 
-Add `--allow-live-api` for the approved run with the dedicated key. Use a separate output directory for each real or mocked run. Share only the blind review file with reviewers. Keep the manifest private until ratings are complete. It maps sample IDs to models and contains the provider outcome, latency, token counts and cost estimate. Randomised sample IDs and missing results prevent fallback excerpts from entering the writing score.
+Add `--allow-live-api` for the approved run with the dedicated key. On an HTTP 401 or 403, the runner stops the matrix and reports the status and dispatch count without including the provider response. Use a separate private output directory for each run. Give reviewers only the blind review file. The manifest maps sample IDs to models and contains the provider outcome, latency, token counts and cost estimate. Keep it and the runner's model-labelled standard output private until scoring is complete. Fallback excerpts stay out of the writing score.
 
 | Dimension | Scoring method |
 | --- | --- |
@@ -45,7 +45,7 @@ The six-request writer envelope reserves at most USD 0.2892 at the listed uncach
 
 ## Round B · separate extraction-to-draft journey
 
-The museum visitor services fixture couples office administration and telephone enquiries into one essential. Separate genuine cards prove the two components and a lookalike card explicitly disclaims both. Two other essential criteria have direct evidence. Run the real endpoints together and inspect extraction source fidelity, confirmed eligibility, semantic rankings, final prose and the audit for the split criterion. Record whether each stage used a model or fallback, and trace missing coverage back to the stage where it was lost.
+The museum visitor services fixture couples office administration and telephone enquiries into one essential. Separate genuine cards prove the two components and a lookalike card explicitly disclaims both. Two other essentials have direct evidence. The offline rehearsal now verifies strong matching, substantive prose and audited coverage for all three essentials. Run the real endpoints together after separate approval. Inspect extraction source fidelity, confirmed eligibility, semantic rankings, final prose and the audit. Record each stage's provider or fallback and verify that the compound prose keeps both episodes distinct.
 
 ```sh
 python -m backend.scripts.evaluate_application_journey \

@@ -158,9 +158,13 @@ def _action_text(card: Any) -> str:
     )
 
 
+def requires_combined_accuracy_deadline(requirement: str) -> bool:
+    return _accuracy_requested(requirement) and _deadline_requested(requirement)
+
+
 def has_compound_accuracy_deadline_gap(requirement: str, card: Any) -> bool:
     """An accurate audit does not prove deadline delivery on its own."""
-    if not (_accuracy_requested(requirement) and _deadline_requested(requirement)):
+    if not requires_combined_accuracy_deadline(requirement):
         return False
     actions = _action_text(card)
     outcome = str(getattr(card, "outcome", "") or "")
@@ -204,8 +208,14 @@ def transferable_action_support(requirement: str, card: Any) -> tuple[float, str
 
     if (_match(r"\b(?:administrat\w*|office\s+support|clerical)\b", requirement)
             and not _specialist_administration(requirement)):
+        office = _match(r"\b(?:office\s+(?:administrat\w*|support)|clerical)\b", requirement)
+        processes = (
+            r"spreadsheet|roster|staffing\s+figure|record|sickness|HR|meeting|Outlook|email|document"
+            if office else
+            r"spreadsheet|roster|staffing\s+figure|record|report|audit|sickness|HR|meeting|Outlook|email|document|training"
+        )
         if (_candidate_verb(actions, r"used|maintain\w*|prepar\w*|produc\w*|compil\w*|updat\w*|record\w*|audit\w*|check\w*|review\w*|arrang\w*|manag\w*")
-                and _match(r"\b(?:spreadsheet|roster|staffing\s+figure|record|report|audit|sickness|HR|meeting|Outlook|email|document|training)\w*\b", actions)):
+                and _match(rf"\b(?:{processes})\w*\b", actions)):
             return 75.0, "carrying out administrative record-keeping and reporting tasks"
 
     if _match(r"\b(?:flexib\w*|can.do\s+approach|changing\s+(?:needs|priorities)|adaptab\w*)\b", requirement):

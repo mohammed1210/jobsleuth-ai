@@ -142,8 +142,8 @@ def test_plan_revalidates_facts_and_uses_affordable_essential_evidence_before_op
     cards = {card.id: card for card in (long, short, visits, optional)}
     plan = plan_application(requirements, cards, 46)
     assert set(plan.criteria) == {0, 1}
-    assert plan.criteria[0].evidence_id == "short"
-    assert plan.criteria[1].evidence_id == "visits"
+    assert plan.criteria[0].evidence_ids == ("short",)
+    assert plan.criteria[1].evidence_ids == ("visits",)
     assert all(bundle.verified for bundle in plan.criteria.values())
     assert {fact.text for fact in plan.criteria[0].facts if fact.field == "actions"} == {short.actions[0]}
     assert sum(fact.words for group in plan.groups.values() for fact in group) <= 46

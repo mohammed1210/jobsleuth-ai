@@ -123,3 +123,21 @@ The independent review found two defects. A negated object could count as positi
 In the museum journey, extraction recovered all three authored essentials and the expected eligibility condition. The matcher returned only partial support for the criterion that combines office administration with telephone enquiries across two cards. Draft planning omitted that compound while retaining the two directly supported essentials. This confirms the known one-card constraint and identifies a concrete limitation for unrestricted release. The negated lookalike was excluded from positive coverage. The journey awaits separate live approval.
 
 The owner approved the writer comparison as six requests with a USD 1 estimated ceiling. The dedicated key was unavailable in the workspace, so no live requests were made. Blind quality scores, supported coverage, grounding errors, live success and fallback rates, latency, token usage and actual estimated cost remain unmeasured. The [live plan](LIVE_APPLICATION_EVALUATION.md) records public rates, cost assumptions and the migration dates for the existing model defaults. The [release checklist](APPLICATION_RELEASE_READINESS.md) records remaining gates, rollback and the five-user pilot. The PR remains a draft until the live gate and release scope are accepted.
+
+### Phase 4 follow-up · distributed evidence and live preflight
+
+Analysis had ranked each card against the whole compound and passed only partial per-card matches to the writer. The planner now assembles complete evidence for explicitly independent clauses across cards. It budgets the bundle together and preserves the original episode in each paragraph. The audit checks that both actions are visible in separate, cited paragraphs. Negative controls cover a missing clause, a related but different action, blended examples, negation, insufficient budget, same-event timing and accuracy, and mandatory or specialist scope. A separate laboratory and volunteering fixture exercises concrete actions beyond the museum example.
+
+| Offline verification | Before follow-up | After follow-up |
+| --- | ---: | ---: |
+| Museum extraction | 3/3 essentials | 3/3 essentials |
+| Museum strong essentials | 2/3 | 3/3 |
+| Museum substantive prose | 2/3 | 3/3 |
+| Museum audited coverage | 2/3 | 3/3 |
+| Multi-essential benchmark (original and held-out) | 30/30 strong, prose and audited | 30/30 strong, prose and audited |
+| Broader deterministic benchmark | 50/50 supported essentials | 50/50 supported essentials across 100 pairings |
+| Backend regression suite | 367 passed | 377 passed |
+
+The museum mock generated 110 words against a 200-word cap. The broader and multi-essential benchmarks recorded zero detected unsupported claims or critical eligibility errors. The 50 frontend smoke tests, three Playwright journeys and isolated Postgres bootstrap and row-level security checks passed. Same-event or shared-scope criteria still require a single qualifying example. The separate model-backed end-to-end journey awaits approval.
+
+The owner authorised Round A for six requests at a USD 5 estimated ceiling. The active environment was still using the older configuration, with neither the process secret binding nor outbound access to `api.openai.com`. Preflight dispatched zero live requests and incurred zero API cost. The mocked writer matrix accepted all six drafts within their word caps. The runner now stops on the first HTTP 401 or 403 and emits only the status and dispatch count. No live model recommendation or observed operating cost is available.

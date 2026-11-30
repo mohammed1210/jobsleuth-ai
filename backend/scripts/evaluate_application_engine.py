@@ -57,6 +57,10 @@ class Budget:
         self.reserved += estimate
 
 
+class EvaluationAuthenticationError(RuntimeError):
+    """A provider denied authentication or permission for the evaluation."""
+
+
 @dataclass
 class InstrumentedResponses:
     model: Model
@@ -65,8 +69,17 @@ class InstrumentedResponses:
     requests: list[dict] = field(default_factory=list)
     api: str = "responses"
     output_limit: int = OUTPUT_TOKEN_LIMIT
+    authentication_status: int | None = field(default=None, init=False)
+
+    def check_authentication(self):
+        if self.authentication_status is not None:
+            raise EvaluationAuthenticationError(
+                f"Evaluation stopped after {self.budget.calls} dispatched request(s): "
+                f"provider returned HTTP {self.authentication_status}."
+            )
 
     def create(self, **request):
+        self.check_authentication()
         output_parameter = "max_tokens" if self.api == "chat" else "max_output_tokens"
         request.update(model=self.model.name, store=False, service_tier="default")
         request[output_parameter] = self.output_limit
@@ -85,6 +98,11 @@ class InstrumentedResponses:
                 choices = getattr(response, "choices", None) or []
                 status = choices[0].finish_reason if choices else "empty"
             return response
+        except Exception as error:
+            code = getattr(error, "status_code", None)
+            if code in {401, 403}:
+                self.authentication_status = code
+            raise
         finally:
             input_tokens = getattr(usage, "prompt_tokens" if self.api == "chat" else "input_tokens", None)
             output_tokens = getattr(usage, "completion_tokens" if self.api == "chat" else "output_tokens", None)
@@ -110,10 +128,10 @@ def mock_response(**request):
     for row in payload["requirements"]:
         if not row["may_draft"]:
             continue
-        card_id = row["evidence_ids"][0]
-        group = groups.setdefault(card_id, {"indices": [], "references": set()})
-        group["indices"].append(row["index"])
-        group["references"].update(row["planned_fact_ids"])
+        for card_id in row["evidence_ids"]:
+            group = groups.setdefault(card_id, {"indices": [], "references": set()})
+            group["indices"].append(row["index"])
+            group["references"].update(row["planned_fact_ids"])
     narrative_order = ["situation", "task", "actions", "authority_context", "outcome", "reflection"]
     paragraphs = []
     for card_id, group in groups.items():
@@ -212,6 +230,7 @@ def evaluate(models, budget, key=None):
                     request_count_before = len(responses.requests)
                     started = perf_counter()
                     response = api.post("/application-builder", json=case.writer_payload())
+                    responses.check_authentication()
                     response.raise_for_status()
                     result = response.json()
                     visible = prose_evidence(result, case)
@@ -275,7 +294,10 @@ def main():
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     budget = Budget(budget_limit)
     with isolated_directory():
-        rows = evaluate(models, budget, key)
+        try:
+            rows = evaluate(models, budget, key)
+        except EvaluationAuthenticationError as error:
+            parser.exit(1, f"{error}\n")
         rows, packet = blind_packets(rows, {
             case.id: {
                 "advert": case.advert, "format": case.format, "word_limit": case.limit,

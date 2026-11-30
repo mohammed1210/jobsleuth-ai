@@ -9,6 +9,7 @@ from typing import Any
 from lib.application_grounding import field_values
 from lib.evidence_language import affirmative_action_clauses
 from lib.transferable_capabilities import (
+    requires_combined_accuracy_deadline,
     requires_personal_credential,
     transferable_action_support,
     transferable_requirement_gaps,
@@ -254,14 +255,16 @@ def has_school_setting_experience(card: Any, requirement: str = "") -> bool:
     return any(workplace_action.search(value) or personal_role.search(value) for value in facts)
 
 
+def _explicit_criterion_parts(requirement: str) -> tuple[str, ...]:
+    return tuple(part.strip() for part in re.split(
+        r"\s+(?:and|as well as)\s+(?=(?:(?:the\s+)?ability\s+to|experience\s+(?:of|in|with)|knowledge\s+of)\b)",
+        requirement, flags=re.I,
+    ))
+
+
 def independent_criterion_parts(requirement: str) -> tuple[str, ...]:
     """Identify clauses with an explicit new capability or experience requirement."""
-    explicit = tuple(
-        part.strip() for part in re.split(
-            r"\s+(?:and|as well as)\s+(?=(?:(?:the\s+)?ability\s+to|experience\s+(?:of|in|with)|knowledge\s+of)\b)",
-            requirement, flags=re.I,
-        )
-    )
+    explicit = _explicit_criterion_parts(requirement)
     if len(explicit) > 1:
         return explicit
     # Shared "ability to" applies to two parallel action verbs. Connective
@@ -274,6 +277,22 @@ def independent_criterion_parts(requirement: str) -> tuple[str, ...]:
         )
         return first, *(f"ability to {part}" for part in rest)
     return explicit
+
+
+def distributable_criterion_parts(requirement: str) -> tuple[str, ...]:
+    """Limit cross-card proof to self-contained capabilities without a shared episode or scope."""
+    parts = _explicit_criterion_parts(requirement)
+    if not 2 <= len(parts) <= 3:
+        return ()
+    if not re.match(r"^(?:(?:the\s+)?ability\s+to|experience|knowledge\s+of)\b", parts[0], re.I):
+        return ()
+    if (requires_personal_credential(requirement) or requires_personal_management_scope(requirement)
+            or requires_school_setting_experience(requirement)
+            or requires_combined_accuracy_deadline(requirement)):
+        return ()
+    if re.search(r"\b(?:same|both|together|simultaneously|while|that|those|these|such|it|them)\b", requirement, re.I):
+        return ()
+    return parts
 
 
 def _specific_personal_action(requirement: str, card: Any) -> bool:

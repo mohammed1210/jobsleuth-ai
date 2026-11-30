@@ -145,7 +145,7 @@ def semantic_application_draft(
         evidence_ids = [str(v) for v in (getattr(requirement, "evidence_ids", []) or []) if str(v) in cards_by_id]
         bundle = plan.criteria.get(index) if plan else None
         if plan:
-            evidence_ids = [bundle.evidence_id] if bundle else []
+            evidence_ids = list(bundle.evidence_ids) if bundle else []
         supported = supported_requirement(requirement) and bool(evidence_ids)
         if supported:
             supported_indices.add(index)
@@ -165,6 +165,7 @@ def semantic_application_draft(
 
     cards, fact_lookup = _fact_catalog(cards_by_id, used_card_ids, plan)
     planned_actions: dict[int, set[str]] = {}
+    distributed_indices: set[int] = set()
     scoped_facts = {(fact["evidence_id"], fact["field"], fact["text"][:700]) for fact in fact_lookup.values()}
     if plan:
         lookup_by_source = {(fact["evidence_id"], fact["field"], fact["text"]): ref
@@ -173,6 +174,9 @@ def semantic_application_draft(
             selection = [lookup_by_source[(fact.evidence_id, fact.field, fact.text)] for fact in bundle.facts]
             payload_requirements[index]["planned_fact_ids"] = selection
             payload_requirements[index]["source_word_budget"] = bundle.words
+            if len(bundle.evidence_ids) > 1:
+                distributed_indices.add(index)
+                payload_requirements[index]["separate_evidence_examples"] = True
             if bundle.verified:
                 planned_actions[index] = {
                     ref for ref in selection if fact_lookup[ref]["field"] in ACTION_FIELDS
@@ -212,6 +216,7 @@ def semantic_application_draft(
                 "Treat that range as a quality target, not permission to add filler: if the evidence cannot genuinely support that length, write a shorter answer. "
                 "Spend the word budget on concrete actions, decision rationale, trade-offs, stakeholder handling, outcomes and reflection that are directly supported by cited facts. "
                 "When a criterion has planned_fact_ids, use those criterion-specific facts in its prose. "
+                "When separate_evidence_examples is true, write one paragraph per source card for that criterion. Keep each example's context, personal actions and outcome together. Do not blend incidents. "
                 "Start with the actions and their recorded outcomes. A source_word_budget describes planned evidence length, not a quota. "
                 "Prioritise supported essential criteria before desirable criteria. Plan coverage across all supported essentials before writing; use partial evidence only for the specific supported aspect. "
                 "Do not waste words restating vacancy criteria. Keep evidence titles, fact IDs, source labels, audit notes and parenthetical citations out of text; supply them only through structured metadata. "
@@ -269,6 +274,9 @@ def semantic_application_draft(
             indices = paragraph["requirement_indices"]
             if any(index not in supported_indices for index in indices):
                 rejection_reasons["unsupported_requirement"] += 1
+                continue
+            if distributed_indices.intersection(indices) and len(paragraph["evidence_ids"]) != 1:
+                rejection_reasons["combined_independent_examples"] += 1
                 continue
             allowed_ids: set[str] = set()
             for index in indices:

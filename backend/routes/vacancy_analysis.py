@@ -8,10 +8,11 @@ from typing import Any, Literal
 from fastapi import APIRouter, Header
 from pydantic import BaseModel, Field
 
-from lib.application_plan import criterion_witness, source_facts
+from lib.application_plan import criterion_witness, distributed_witness, source_facts
 from lib.evidence_matching import (
     complete_action_support,
     deterministic_match,
+    distributable_criterion_parts,
     has_personal_management_scope,
     has_school_setting_experience,
     independent_criterion_parts,
@@ -407,6 +408,29 @@ async def vacancy_analysis(request: AnalysisRequest, authorization: str | None =
         why = top_assessment["why"]
         confidence = top_assessment["confidence"]
         gaps = list(top_assessment.get("gaps", []))
+
+        if strength != "strong" and not requirement.blocker and distributable_criterion_parts(requirement.text):
+            cards = {str(card.id): (card, assessment) for card, assessment in merged if card.id}
+            witness = distributed_witness(requirement.text, {
+                evidence_id: source_facts(card) for evidence_id, (card, _) in cards.items()
+            })
+            if witness:
+                evidence = []
+                for evidence_id in dict.fromkeys(fact.evidence_id for fact in witness):
+                    card, original = cards[evidence_id]
+                    evidence.append(_evidence_payload(requirement.text, card, {
+                        **original,
+                        "strength": "partial",
+                        "why": "This example establishes part of the compound requirement.",
+                        "gaps": [],
+                        "supporting_facts": [
+                            {"field": fact.field, "text": fact.text} for fact in witness if fact.evidence_id == evidence_id
+                        ],
+                    }))
+                strength = "strong"
+                why = "Separate Evidence Cards demonstrate all stated capabilities."
+                confidence = min(item["confidence"] for item in evidence)
+                gaps = []
 
         if (
             profile_support

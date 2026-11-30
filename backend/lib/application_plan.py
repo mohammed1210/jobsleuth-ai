@@ -11,6 +11,7 @@ from lib.evidence_matching import (
     _tokens,
     complete_action_support,
     deterministic_match,
+    distributable_criterion_parts,
     has_personal_management_scope,
     has_school_setting_experience,
     independent_criterion_parts,
@@ -42,9 +43,12 @@ class SourceFact:
 
 @dataclass(frozen=True)
 class EvidenceBundle:
-    evidence_id: str
     facts: tuple[SourceFact, ...]
     verified: bool
+
+    @property
+    def evidence_ids(self) -> tuple[str, ...]:
+        return tuple(dict.fromkeys(fact.evidence_id for fact in self.facts))
 
     @property
     def words(self) -> int:
@@ -130,6 +134,29 @@ def criterion_witness(requirement: str, facts: tuple[SourceFact, ...]) -> tuple[
     return kept
 
 
+def distributed_witness(
+    requirement: str, facts_by_card: dict[str, tuple[SourceFact, ...]],
+) -> tuple[SourceFact, ...]:
+    """Select a complete proof for each independent capability, keeping each incident intact."""
+    parts = distributable_criterion_parts(requirement)
+    if not parts:
+        return ()
+    selected: list[SourceFact] = []
+    for part in parts:
+        options = [
+            criterion_witness(part, facts) for facts in facts_by_card.values()
+            if complete_action_support(part, _project_card(facts))
+        ]
+        witness = min((option for option in options if option),
+                      key=lambda option: sum(fact.words for fact in option), default=())
+        if not witness:
+            return ()
+        selected.extend(witness)
+    if len({fact.evidence_id for fact in selected}) < 2:
+        return ()
+    return tuple(dict.fromkeys(selected))
+
+
 def _nominated_witness(requirement: Any, evidence_id: str, facts: tuple[SourceFact, ...]) -> tuple[SourceFact, ...]:
     """Resolve hints from an analysis against this exact card, including its authority and outcome."""
     selected = [link for link in getattr(requirement, "evidence_facts", []) if link.evidence_id == evidence_id]
@@ -165,7 +192,7 @@ def plan_application(requirements: list[Any], cards_by_id: dict[str, Any], body_
             witness = (_nominated_witness(requirement, evidence_id, facts)
                        or criterion_witness(requirement.text, facts))
             if witness:
-                candidates.append(EvidenceBundle(evidence_id, witness, True))
+                candidates.append(EvidenceBundle(witness, True))
             else:
                 # Preserve older drafts/excerpts with only a card-level match.
                 # These references do not verify coverage. Whole facts are
@@ -174,7 +201,12 @@ def plan_application(requirements: list[Any], cards_by_id: dict[str, Any], body_
                 outcome = next((fact for fact in facts if fact.field == "outcome"), None)
                 excerpt = tuple(fact for fact in (action, outcome) if fact)
                 if action:
-                    candidates.append(EvidenceBundle(evidence_id, excerpt, False))
+                    candidates.append(EvidenceBundle(excerpt, False))
+        distributed = distributed_witness(requirement.text, {
+            evidence_id: catalog[evidence_id] for evidence_id in requirement.evidence_ids if evidence_id in catalog
+        })
+        if distributed:
+            candidates.append(EvidenceBundle(distributed, True))
         if candidates:
             options[index] = candidates
 
@@ -186,9 +218,9 @@ def plan_application(requirements: list[Any], cards_by_id: dict[str, Any], body_
 
     plan = EvidencePlan({}, {})
     remaining = body_budget
+
     def new_facts(bundle: EvidenceBundle) -> list[SourceFact]:
-        existing = plan.groups.get(bundle.evidence_id, [])
-        return list(dict.fromkeys(fact for fact in bundle.facts if fact not in existing))
+        return list(dict.fromkeys(fact for fact in bundle.facts if fact not in plan.groups.get(fact.evidence_id, [])))
 
     for index in sorted(options, key=priority):
         for bundle in sorted(options[index], key=lambda item: (
@@ -199,7 +231,8 @@ def plan_application(requirements: list[Any], cards_by_id: dict[str, Any], body_
             if cost > remaining:
                 continue
             plan.criteria[index] = bundle
-            plan.groups.setdefault(bundle.evidence_id, []).extend(additions)
+            for fact in additions:
+                plan.groups.setdefault(fact.evidence_id, []).append(fact)
             remaining -= cost
             break
 
