@@ -141,3 +141,43 @@ Analysis had ranked each card against the whole compound and passed only partial
 The museum mock generated 110 words against a 200-word cap. The broader and multi-essential benchmarks recorded zero detected unsupported claims or critical eligibility errors. The 50 frontend smoke tests, three Playwright journeys and isolated Postgres bootstrap and row-level security checks passed. Same-event or shared-scope criteria still require a single qualifying example. The separate model-backed end-to-end journey awaits approval.
 
 The owner authorised Round A for six requests at a USD 5 estimated ceiling. The active environment was still using the older configuration, with neither the process secret binding nor outbound access to `api.openai.com`. Preflight dispatched zero live requests and incurred zero API cost. The mocked writer matrix accepted all six drafts within their word caps. The runner now stops on the first HTTP 401 or 403 and emits only the status and dispatch count. No live model recommendation or observed operating cost is available.
+
+## 2026-12-01 · Phase 4 live writer scorecard
+
+Evaluated PR #126 head `21f717369468ae22d030303a9ff62500351fd74d`. Round A dispatched six Responses API requests with SDK retries disabled, Standard service tier and low reasoning. All six completed and produced accepted AI drafts. The runner used the clinic cover letter, rail supporting statement and Civil Service criteria response with the same synthetic inputs and reference evidence plans for each model. The live end-to-end journey remains a separate release gate.
+
+OpenAI listed both models with Responses API and structured outputs on 1 December 2026. GPT‑6.1 Terra was the economical candidate at $1 input and $5 output per million tokens. GPT‑6.2 Astra was the higher-capability challenger at $8 input and $40 output per million. The runner's maximum Standard estimate was $0.864 for the six requests, and its input-size reservations totalled $0.462780. Provider-reported usage yielded an estimated $0.087581 for the run. This is a token-based estimate. [Terra model and rates](https://developers.openai.com/api/docs/models/gpt-6.1-terra) · [Astra model and rates](https://developers.openai.com/api/docs/models/gpt-6.2-astra)
+
+### Quality and operating results
+
+| Measure | GPT‑6.1 Terra | GPT‑6.2 Astra |
+| --- | ---: | ---: |
+| Accepted AI drafts | 3/3 | 3/3 |
+| Fallbacks / no drafts | 0/3 / 0/3 | 0/3 / 0/3 |
+| Supported essentials substantively covered in visible prose | 9/9 | 9/9 |
+| Supported essentials credited by application audit | 8/9 | 8/9 |
+| Material unsupported claims in reviewed drafts | 0 | 0 |
+| Unsupported essential credited | 0/3 | 0/3 |
+| Drafts within word cap | 3/3 | 3/3 |
+| Median writing / role relevance / completeness, out of 5 | 4 / 5 / 4 | 4 / 5 / 5 |
+| Provider latency median | 5.480s | 9.104s |
+| Input / output tokens | 4,446 / 803 | 4,545 / 1,069 |
+| Estimated Standard cost | $0.008461 | $0.079120 |
+| Estimated per 1,000 requests at observed usage | $2.82 | $26.37 |
+
+One reviewer scored the anonymised drafts before opening the model key. The planned second independent reviewer is still pending. The review counted context, action and outcome as three claim groups per criterion, checking 27 groups per model against the evidence cards. It verified that each draft omitted its unsupported essential. No reasoning or cached input tokens were reported. Per-request latency is provider-call time, including the round trip.
+
+| Model | Scenario and sample | Words / cap | Substantive / audited essentials | Writing / relevance / completeness | Latency | Input / output | Estimate |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Terra | Clinic, A06 | 133/250 | 3/3 · 2/3 | 4 / 4 / 5 | 7.162s | 1,505 / 290 | $0.002955 |
+| Terra | Rail, A01 | 69/100 | 3/3 · 3/3 | 4 / 5 / 4 | 5.480s | 1,461 / 243 | $0.002676 |
+| Terra | Civil Service, A05 | 91/250 | 3/3 · 3/3 | 4 / 5 / 4 | 5.228s | 1,480 / 270 | $0.002830 |
+| Astra | Clinic, A02 | 192/250 | 3/3 · 3/3 | 4 / 5 / 5 | 10.197s | 1,538 / 404 | $0.028464 |
+| Astra | Rail, A03 | 86/100 | 3/3 · 3/3 | 5 / 5 / 5 | 7.116s | 1,494 / 308 | $0.024272 |
+| Astra | Civil Service, A04 | 128/250 | 3/3 · 2/3 | 4 / 5 / 4 | 9.104s | 1,513 / 357 | $0.026384 |
+
+- **Clinic.** Both drafts explained appointment rearrangement, described booking and meeting administration, and showed duplicate correction before the deadline. Astra supplied more specific connections to the role and repeated some forward-looking phrasing. Terra used more generic transfer statements. Offline audit replay reproduced the missed telephone criterion in Terra's letter even though it said the candidate “answered telephone enquiries from patients about appointments and explained how to rearrange them.”
+- **Rail.** Both assigned platform duties, identified the missing accessibility record and guided passengers during a closure. Both kept the officer's action separate from the candidate's. Astra linked actions and outcomes more naturally. Terra used short, repetitive transitions and some clipped outcome sentences.
+- **Civil Service.** Both compared conflicting handover records, described the recommendation and officer agreement, prioritised the bundle and briefed colleagues on decisions and evidence. Astra explained the reasoning more explicitly and repeated some points. Terra was concise but gave less rationale. Offline audit replay reproduced Astra's missed pace criterion despite the described reprioritisation, urgent work and early delivery.
+
+**Release recommendation.** Use Terra as the staging candidate. Both models reached the proposed writer thresholds on this reviewer’s ratings. Astra's strongest improvement was the rail statement, and its clinic letter was more tailored. These gains came with 9.35× the measured estimated cost and 1.66× the median provider latency. Hold the external pilot and production release until the second blinded review, a regression check for faithful paraphrases in the candidate-facing audit, and the isolated staging checks are complete. The live run used reference evidence plans, so it supplies no live extraction or matching result. Three samples per model give an initial comparison and cannot establish a reliable fallback rate, latency percentile or production cost forecast.
