@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from lib.evidence_language import owned_authority_verbs
+from lib.evidence_language import claimed_authority_verbs, owned_authority_verbs
 
 _ALLOWED_FIELDS = {
     "title",
@@ -128,7 +128,7 @@ def _repair_numeric_grounding(
 
 def _authority_claims_supported(paragraph: str, facts: list[dict[str, str]]) -> bool:
     vocabulary = {verb for family in _AUTHORITY_VERBS for verb in family}
-    claimed = owned_authority_verbs(paragraph, vocabulary)
+    claimed = claimed_authority_verbs(paragraph, vocabulary)
     if not claimed:
         return True
     recorded: set[str] = set()

@@ -255,3 +255,43 @@ def test_semantic_upgrade_cannot_use_negated_facts_beside_unrelated_positive_act
     }).json()
     assert data["requirements"][0]["match_strength"] == "partial"
     assert any("disclaim" in gap for gap in data["requirements"][0]["evidence"][0]["gaps"])
+
+
+@pytest.mark.parametrize(("record", "prose", "allowed"), [
+    ("I compared supplier quotes.", "For this task I approved the purchase.", False),
+    ("I compared supplier quotes.", "For this task I subsequently compared the prices and approved the purchase.", False),
+    ("I compared supplier quotes.", "After comparing quotes I compared the terms and approved the purchase.", False),
+    ("I compared supplier quotes.", "For this task I approved the purchase, but I did not set the delivery date.", False),
+    ("I compared supplier quotes.", "For this task I did not approve the purchase.", True),
+    ("I compared supplier quotes.", "For this task the manager approved the purchase.", True),
+    ("I compared supplier quotes and approved the purchase.", "For this task I approved the purchase.", True),
+])
+def test_introductory_prose_cannot_hide_an_unsupported_authority_claim(record, prose, allowed):
+    card = ApplicationEvidence(id="authority", actions=[record])
+    paragraph = {
+        "text": prose, "requirement_indices": [0], "evidence_ids": [card.id],
+        "supporting_facts": [{"evidence_id": card.id, "field": "actions", "text": record}],
+    }
+    assert (validate_ai_paragraph(paragraph, {card.id: card}, 1) is not None) is allowed
+
+
+@pytest.mark.parametrize(("action", "supported"), [
+    ("I updated booking records without errors and arranged staff meetings.", True),
+    ("I updated booking records and found no errors.", True),
+    ("I did not update booking records and found no errors.", False),
+    ("I updated no booking records without errors.", False),
+    ("I worked without updating booking records.", False),
+])
+def test_negation_of_an_error_preserves_only_the_actual_admin_action(monkeypatch, action, supported):
+    criterion = "Experience of office administration"
+    card = ApplicationEvidence(
+        id="accuracy", situation="The office was reviewing the booking register.",
+        actions=[action], outcome="The office manager received the booking register.",
+    )
+    assert (deterministic_match(criterion, card)["strength"] == "strong") is supported
+    monkeypatch.setattr("routes.application_builder.semantic_application_draft", lambda *a, **k: (None, "offline"))
+    result = client.post("/application-builder", headers=HEADERS, json={
+        "requirements": [{"text": criterion, "match_strength": "strong", "evidence_ids": [card.id]}],
+        "evidence_cards": [card.model_dump()],
+    }).json()
+    assert (result["coverage"][0]["status"] == "covered") is supported

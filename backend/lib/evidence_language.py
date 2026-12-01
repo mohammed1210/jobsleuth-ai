@@ -4,6 +4,16 @@ import re
 from collections.abc import Iterator
 
 _NEGATION = re.compile(r"\b(?:not|never|no|neither|nor|without)\b|\b\w+n['’]t\b", re.I)
+# These modifiers describe an absent error after an action. Remove the
+# modifier, leaving the original action intact for polarity and ownership.
+_ABSENT_ERRORS = re.compile(
+    r"\s+without\s+(?:any\s+)?(?:errors?|mistakes?|discrepancies)(?=\s*(?:[,;]|$)|\s+and\b)"
+    r"|\s*(?:,\s*)?\band\s+(?:I\s+)?(?:found|detected|identified)\s+no\s+"
+    r"(?:errors?|mistakes?|discrepancies)(?=\s*(?:[,;]|$)|\s+and\b)",
+    re.I,
+)
+_FIRST_PERSON_ACTION = re.compile(r"\bI\s+(?:(?:then|later|also|[a-z]+ly)\s+){0,4}([a-z]+)\b", re.I)
+_NEW_FIRST_PERSON_CLAUSE = re.compile(r"(?:,\s*|\s+)(?:and|but|whereas)\s+(?=I\s+)", re.I)
 _BOUNDARY = re.compile(r"[.!?;\n]+")
 _COORDINATOR = re.compile(r",\s*(?:and\s+)?|\s+and\s+", re.I)
 _HEAD = re.compile(r"^(?:(i)\s+)?(?:(?:then|personally|directly)\s+)*([a-z]+)(?:\s+(.*))?$", re.I)
@@ -18,8 +28,9 @@ def has_negation(text: str) -> bool:
 def affirmative_action_clauses(text: str) -> Iterator[str]:
     """Exclude clauses with governed negation before deriving positive evidence."""
     for clause in _BOUNDARY.split(text):
-        if (clause := clause.strip()) and not has_negation(clause):
-            yield clause
+        action = _ABSENT_ERRORS.sub("", clause).strip()
+        if action and not has_negation(action):
+            yield action
 
 
 def owned_authority_verbs(text: str, verbs: set[str], *, allow_fragments: bool = False) -> set[str]:
@@ -45,3 +56,19 @@ def owned_authority_verbs(text: str, verbs: set[str], *, allow_fragments: bool =
             owned = bool((subject and (finite or verb in verbs) or inherited or fragment_owned)
                          and verb not in _SUBORDINATE_ACTOR)
     return found
+
+
+def claimed_authority_verbs(text: str, verbs: set[str]) -> set[str]:
+    """Find generated first-person claims even after an introductory phrase."""
+    claimed = set()
+    for clause in _NEW_FIRST_PERSON_CLAUSE.split(text):
+        for action in affirmative_action_clauses(clause):
+            first_person_actions = list(_FIRST_PERSON_ACTION.finditer(action))
+            if not first_person_actions:
+                continue
+            # A following explicit first-person verb can be direct even when
+            # the opening phrase also mentions something the candidate did.
+            claimed.update(match[1].casefold() for match in first_person_actions if match[1].casefold() in verbs)
+            first_verb = first_person_actions[0].start(1)
+            claimed.update(owned_authority_verbs(f"I {action[first_verb:]}", verbs))
+    return claimed
