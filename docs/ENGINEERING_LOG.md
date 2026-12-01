@@ -181,3 +181,23 @@ One reviewer scored the anonymised drafts before opening the model key. The plan
 - **Civil Service.** Both compared conflicting handover records, described the recommendation and officer agreement, prioritised the bundle and briefed colleagues on decisions and evidence. Astra explained the reasoning more explicitly and repeated some points. Terra was concise but gave less rationale. Offline audit replay reproduced Astra's missed pace criterion despite the described reprioritisation, urgent work and early delivery.
 
 **Release recommendation.** Use Terra as the staging candidate. Both models reached the proposed writer thresholds on this reviewer’s ratings. Astra's strongest improvement was the rail statement, and its clinic letter was more tailored. These gains came with 9.35× the measured estimated cost and 1.66× the median provider latency. Hold the external pilot and production release until the second blinded review, a regression check for faithful paraphrases in the candidate-facing audit, and the isolated staging checks are complete. The live run used reference evidence plans, so it supplies no live extraction or matching result. Three samples per model give an initial comparison and cannot establish a reliable fallback rate, latency percentile or production cost forecast.
+
+## 2026-12-01 · Assignment 001 Phase 5
+
+The Phase 4 replay compared the same six generated texts with their synthetic source facts. The clinic audit had recognised the action and result but could not recover the appointment context from the source situation as a standalone sentence. The Civil Service audit had recognised the context and result but missed the first-person priority action when the writer split it across sentences. The audit now corroborates a narrowly scoped call-handling action and its recorded outcome, or the same personally prioritised urgent work and cutoff result. It applies these checks to the cited card and preserves the existing safeguards for negation, ownership, authority and compound scope.
+
+| Verification | Phase 5 result |
+| --- | --- |
+| Existing six live drafts, offline replay | **18/18** supported essentials audited, up from 16/18. All six unsupported criteria remained gaps |
+| Prior offline benchmarks | **30/30** strong, substantive and audited across the multi-essential sets, and **50/50** supported coverage across the 100-pairing benchmark |
+| Four-sector mock-provider journey | **8/8** supported essentials audited across three accepted drafts. All three within cap. **30/30** cited facts corroborated. Zero unsupported criteria credited |
+| Eligibility and fallback | Unmet teaching credential stopped generation. Unconfirmed credential control also stopped. No fallbacks in the matrix. Existing tests verified explicit fallback labelling and no-draft cases |
+| Test suites | **396 backend tests**, **50 frontend smoke tests**, **3 Chromium journeys** and the frontend build passed |
+| Disposable Postgres and account checks | Fresh bootstrap, anonymous denial, owner-only evidence reads, denied cross-account updates and mismatched inserts passed. Browser checks covered sign-out, account switching and draft recovery |
+| Phase 5 live dispatch | **0 requests**, **$0** estimated incremental API cost |
+
+The journey used ten mocked dispatches. Administration and private-sector roles auditable across two distinct examples verified distributed planning. The Evidence Bank route returned only the synthetic owner's allowed cards. Browser mocks and local Postgres exercise separate authorization layers. The isolated hosted staging account check remains a release gate.
+
+A second review packet preserves the exact six drafts and synthetic adverts/cards with fresh identifiers. It contains no model names, costs or ratings. The answer key is held separately. The second independent reviewer has not scored the packet. The Phase 4 assessment remains the only completed independent-of-model-names quality pass.
+
+Terra is the configurable staging writer and the proposed model for the extraction and matching compatibility run. The adapter changes standardise modern Chat Completions token limits and bound timeout and retry behaviour. The public catalog and local request-shape checks support the proposed configuration. Account-specific Chat Completions access still needs the approved check. The next recommendation is one round of at most **11 requests**, with a **$0.50** estimated ceiling. Hold external enrolment until the second review, approved live journey and isolated staged smoke pass. [Live proposal](LIVE_APPLICATION_EVALUATION.md#phase-5-proposal--four-scenario-journey) · [Staging and rollback](APPLICATION_RELEASE_READINESS.md).

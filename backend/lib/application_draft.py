@@ -10,7 +10,7 @@ from lib.application_plan import (
 )
 from lib.evidence_matching import _tokens
 
-from lib.evidence_language import has_negation
+from lib.evidence_language import affirmative_action_clauses, has_negation
 
 
 def _clean_sentence(value: str) -> str:
@@ -59,12 +59,64 @@ def _matching_prose(fact: str, prose: str, *, exact: bool) -> str:
     return closest
 
 
+# These proofs apply only to standalone criteria. Compounds still require
+# corroborated evidence for every component under the existing scope rules.
+_TELEPHONE_CRITERION = re.compile(
+    r"(?:confident telephone manner|experience (?:of |in )?handling (?:telephone|phone) (?:calls|enquiries)|"
+    r"ability to answer (?:telephone|phone) (?:calls|enquiries))[.!]?", re.I,
+)
+_TELEPHONE_ACTION = re.compile(
+    r"^I (?:answered|handled|fielded|took|responded to) (?:incoming )?(?:telephone|phone) (?:calls|enquiries|inquiries)\b",
+    re.I,
+)
+_PACE_CRITERION = re.compile(r"(?:ability to )?deliver(?:ing)? at pace(?: under pressure)?[.!]?", re.I)
+_PRIORITY_ACTION = re.compile(
+    r"^I (?:(?:adjusted|reordered|sequenced) [^,]+, (?:then )?)?(?:prioriti[sz]ed (urgent (?:tasks|cases|requests|work))|"
+    r"gave (urgent (?:tasks|cases|requests|work)) priority)\b", re.I,
+)
+
+
+def _owned_priorities(clauses: list[str]) -> set[str]:
+    return {(match[1] or match[2]).casefold() for clause in clauses if (match := _PRIORITY_ACTION.match(clause))}
+
+
+def _timing_text(text: str) -> str:
+    return " ".join(text.casefold().replace("ahead of", "before").split()).rstrip(".!?")
+
+
+def _paraphrases_cited_capability(
+    requirement: str, prose: str, facts: tuple[SourceFact, ...],
+) -> bool:
+    telephone = _TELEPHONE_CRITERION.fullmatch(requirement.strip())
+    pace = _PACE_CRITERION.fullmatch(requirement.strip())
+    if not (telephone or pace) or not written_facts_support(requirement, facts):
+        return False
+    written = list(affirmative_action_clauses(prose))
+    recorded = [clause for fact in facts if fact.field == "actions" for clause in affirmative_action_clauses(fact.text)]
+    outcomes = [fact.text for fact in facts if fact.field == "outcome"]
+    if telephone:
+        # A personally answered call and its visible, recorded result can
+        # express the scenario within one sentence.
+        return (any(_TELEPHONE_ACTION.match(clause) for clause in recorded)
+                and any(_TELEPHONE_ACTION.match(clause) for clause in written)
+                and any(
+                    _timing_text(outcome) == _timing_text(re.split(r",\s+so\s+", clause, maxsplit=1, flags=re.I)[-1])
+                    for outcome in outcomes for clause in written
+                ))
+    # Corroborate the same priority action and the same cutoff result. An
+    # intended or late delivery, or one newly attributed to another actor,
+    # does not match the recorded result.
+    return (bool(_owned_priorities(written) & _owned_priorities(recorded))
+            and any(_timing_text(outcome) == _timing_text(clause) for outcome in outcomes for clause in written))
+
+
 def coverage(
     requirements: list[Any], paragraphs: list[dict[str, Any]], *, exact_prose: bool = True,
 ) -> list[dict[str, Any]]:
     """Audit visible evidence for each claimed criterion after final prose cleanup."""
     written_facts: dict[int, dict[str, list[SourceFact]]] = {}
     separate_episodes: dict[int, dict[str, list[SourceFact]]] = {}
+    paraphrased: dict[int, list[str]] = {}
     for paragraph in paragraphs:
         visible = [
             (SourceFact(**fact), _matching_prose(fact["text"], paragraph["text"], exact=exact_prose))
@@ -74,6 +126,12 @@ def coverage(
             allowed_ids = set(requirements[index].evidence_ids)
             by_card = written_facts.setdefault(index, {})
             is_separate = len(paragraph["evidence_ids"]) == 1
+            if not exact_prose and is_separate:
+                card_id = paragraph["evidence_ids"][0]
+                if card_id in allowed_ids:
+                    cited = tuple(source for source, _ in visible if source.evidence_id == card_id)
+                    if _paraphrases_cited_capability(requirements[index].text, paragraph["text"], cited):
+                        paraphrased.setdefault(index, []).append(card_id)
             for source, written in visible:
                 card_id = source.evidence_id
                 if written and card_id in allowed_ids:
@@ -90,6 +148,7 @@ def coverage(
             if any(fact.field in ACTION_FIELDS for fact in facts)
             and written_facts_support(requirement.text, tuple(facts))
         ]
+        verified = list(dict.fromkeys([*verified, *paraphrased.get(index, [])]))
         if not verified:
             witness = distributed_witness(requirement.text, {
                 card_id: tuple(facts) for card_id, facts in separate_episodes.get(index, {}).items()

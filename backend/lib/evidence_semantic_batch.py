@@ -156,8 +156,9 @@ def semantic_assess_batch(
         response = client.chat.completions.create(
             model=settings.OPENAI_VACANCY_MODEL,
             response_format={"type": "json_schema", "json_schema": {"name": "grounded_match_batch", "strict": True, "schema": _RESPONSE_SCHEMA}},
-            temperature=0,
-            max_tokens=4800,
+            max_completion_tokens=4800,
+            store=False,
+            service_tier="default",
             messages=[
                 {
                     "role": "system",

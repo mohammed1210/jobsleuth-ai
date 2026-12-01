@@ -202,7 +202,7 @@ def semantic_application_draft(
     try:
         from openai import OpenAI
 
-        client = OpenAI(api_key=settings.OPENAI_API_KEY)
+        client = OpenAI(api_key=settings.OPENAI_API_KEY, timeout=45.0, max_retries=0)
         response = client.responses.create(
             model=settings.OPENAI_APPLICATION_MODEL,
             instructions=(
@@ -250,6 +250,7 @@ def semantic_application_draft(
             reasoning={"effort": "low"},
             max_output_tokens=5000,
             store=False,
+            service_tier="default",
         )
         payload, payload_status = _response_payload(response)
         if payload is None:

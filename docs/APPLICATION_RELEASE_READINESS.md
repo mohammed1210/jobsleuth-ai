@@ -2,12 +2,30 @@
 
 ## Decision
 
-PR #126 can be reviewed for its offline engineering changes. Independently worded capabilities can now use separate Evidence Bank examples. Criteria that share timing, authority or setting still need an example that demonstrates the combined scope. Final release sign-off requires the approved live writer run, blind ratings and selection of an available writer model. The end-to-end model journey has a separate approval. This checklist is for a future authorised release.
+GPT‑6.1 Terra is the provisional staging writer. The six Phase 4 writer samples now audit all 18 supported essentials in offline replay. The Phase 5 mocked journey, browser and disposable database checks inform staging preparation. Hold the external pilot until the second blinded review, the approved live journey and the two-account checks on a real isolated staging instance pass. [Engineering scorecard](ENGINEERING_LOG.md) · [Live journey proposal](LIVE_APPLICATION_EVALUATION.md#phase-5-proposal--four-scenario-journey)
+
+## Isolated staging configuration
+
+Configure these overrides in staging only, after the release owner supplies an isolated instance and approves provider use. Leave `OPENAI_API_KEY` unset for non-chargeable checks. Bind a scoped staging project credential through protected backend configuration for the approved run. The evaluation runner reads its separate `JOBSLEUTH_EVAL_OPENAI_API_KEY`.
+
+```dotenv
+OPENAI_APPLICATION_MODEL=gpt-6.1-terra
+OPENAI_VACANCY_MODEL=gpt-6.1-terra
+BILLING_CHECKOUT_ENABLED=false
+ENABLE_DEBUG_ROUTES=false
+SCRAPE_PROVIDER=off
+FEATURE_SCRAPE_INTERNAL=false
+```
+
+- Set staging-only backend and frontend URLs, an exact staging `ALLOWED_ORIGINS`, and an isolated Supabase project's URL and publishable key. If a server service role is used, provision a staging-only key in the backend secret store. Seed two synthetic owners and use synthetic Evidence Bank cards and adverts. Leave payments, email and ingestion credentials unset for this pilot.
+- The extraction and matching adapters use Chat Completions with JSON object and strict JSON schema output respectively. Both send `max_completion_tokens` and omit sampling overrides. The writer uses Responses with strict output and low reasoning. Production adapter ceilings are 2,200, 4,800 and 5,000 output tokens respectively. Extraction and matching time out after 30 seconds and drafting after 45 seconds, with SDK retries disabled. Evaluation uses lower caps and a separate envelope. Verify exact runtime model IDs against the dedicated project's access before pilot traffic. [Journey and budget](LIVE_APPLICATION_EVALUATION.md)
+- OpenAI lists 11 December 2026 for the current writer default `gpt-5-mini` and 14 January 2027 for the legacy GPT‑4o mini snapshot used by the vacancy default. Use explicit staging overrides now. Treat GPT‑6 Luna as the next cost-first extraction/matching candidate. Evidence import, candidate-profile CV extraction, resume tools and AI scoring also use `gpt-4o-mini` directly. Keep those optional provider paths outside this paste-vacancy pilot until separately migrated or verified. [OpenAI deprecations](https://developers.openai.com/api/docs/deprecations) · [Luna model](https://developers.openai.com/api/docs/models/gpt-6-luna)
+- Keep provider timeouts, API errors and fallback reasons visible in aggregate metrics. Exercise a provider timeout, a rejected model output and a missing key with synthetic inputs. Confirm that an available deterministic result is labelled as an excerpt and that a failed regeneration preserves the accepted text and audit.
 
 ## Before approval
 
 - Record the exact PR commit, reviewer disposition, both green CI runs and the isolated Postgres RLS result. Require all security-critical findings to be resolved.
-- Confirm the write path uses the approved model and an isolated evaluation or staging project, with spend and latency monitoring. Record the migration deadline for the extraction and matching model, then verify the approved configuration in staging. Evaluate usage from the first run before setting an operating forecast. [Live evaluation and cost model](LIVE_APPLICATION_EVALUATION.md)
+- Obtain a second reviewer’s signed-off ratings on the anonymised packet before disclosing the model key. Reconcile differences in criterion coverage, factual accuracy and quality against the source evidence. Get explicit approval for the live journey, check the project budget, then review provider costs and latency before setting an operating forecast. [Live evaluation and cost model](LIVE_APPLICATION_EVALUATION.md)
 - Rehearse on an isolated staging account pair with separate synthetic Evidence Banks. Confirm owner A cannot read or update owner B's evidence or see their stored draft after a sign-in switch.
 - Verify an advert or criteria edit moves the old text into recovery and leaves the new draft clear. Change a CV or evidence card while analysis is pending and check that a stale request cannot replace the newer result. Verify a failed regeneration leaves the previously accepted text and audit in place.
 - Check a qualifying applicant, an applicant who fails eligibility, a negated action, a manager-owned outcome, and an unfamiliar compound requirement. Review generated prose and fallback labelling against the underlying facts. Include a short-cap document and verify both the actual word count and the audited coverage.
@@ -23,7 +41,7 @@ PR #126 can be reviewed for its offline engineering changes. Independently worde
 ## Rollback
 
 1. The release owner stops enrolment and disables access to the affected flow through the existing feature controls where available. Preserve the incident time, revisions, provider status and aggregate error evidence.
-2. Restore the recorded known-good frontend and backend pair together. If the deployment is healthy and only the provider model failed, restore the separately verified supported model setting or pause model-backed drafting. Avoid relying on an unavailable or retired model.
+2. If the provider alone failed, restore the recorded supported staging model settings after verifying project access. If no supported model has passed checks, unset the staging provider key and verify that drafting switches to the labelled deterministic excerpt or an explicit no-draft state. For an application regression, restore the recorded known-good frontend and backend pair together. Check model retirement dates before restoring any older configuration.
 3. Leave database schema, policies, ownership and billing settings in place. This PR requires no data migration. Do not clear browser session storage. Older builds may hide newer drafts keyed to advert and criteria. Retain the newer build's recovery path when restoring access and record any known compatibility issue.
 4. Re-run the synthetic smoke and account boundary check. The release owner confirms normal health and the resolution of the cause before reopening enrolment.
 
@@ -34,7 +52,7 @@ Run an invite-only, moderated pilot in a non-production environment after the ow
 | Participant | Assigned flow | What to observe |
 | --- | --- | --- |
 | P1 | Paste a clinic advert and draft a cover letter | Clear reason for the recommendation and a credible role-specific body |
-| P2 | Upload a synthetic CV and draft a 100-word supporting statement | Appropriate use of CV signals, word-cap compliance and usable audit |
+| P2 | Select synthetic Evidence Bank cards and draft a 100-word supporting statement | Appropriate evidence selection, word-cap compliance and usable audit |
 | P3 | Complete a Civil Service behaviour response and switch sections | Retained edits and distinct evidence for each section |
 | P4 | Read a vacancy with a mandatory credential and an unknown answer, then use a qualifying fixture with split evidence | Eligibility clarity and separate examples for independently supported components |
 | P5 | Edit the advert after drafting, restore the old text, and sign out before the moderator enters a second synthetic account | Draft provenance, recovery and isolation |

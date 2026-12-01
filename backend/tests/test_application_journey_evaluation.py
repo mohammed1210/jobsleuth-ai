@@ -98,3 +98,50 @@ def test_unproven_or_linked_components_cannot_be_composed(criterion, ids):
     ):
         facts[card.id] = source_facts(card)
     assert distributed_witness(criterion, {card_id: facts[card_id] for card_id in ids}) == ()
+
+
+def test_four_sector_matrix_respects_the_budget_and_records_retrieval_grounding_and_stops():
+    from backend.scripts.evaluate_application_journey import SCENARIOS, maximum_estimate, maximum_requests
+
+    cases = list(SCENARIOS.values())
+    terra = Model("gpt-6.1-terra", Decimal(1), Decimal(5))
+    assert maximum_requests(cases) == 11
+    assert maximum_estimate(terra, terra, cases) == Decimal("0.352")
+    budget = Budget(Decimal(".50"), max_calls=maximum_requests(cases))
+    reports = [evaluate_journey(terra, terra, budget, scenario=case) for case in cases]
+    assert budget.calls == 10
+    assert sum(row["supported_audited"] or 0 for row in reports) == sum(row["supported_eligible"] for row in reports) == 8
+    for row, case in zip(reports, cases, strict=True):
+        assert row["eligibility_correct"]
+        assert row["extraction_provider"] in {"openai-grounded-v3", "hybrid-grounded-v4"}
+        assert not row["extraction_missing_essentials"] and not row["extraction_extra_essentials"]
+        assert all(request["status"] == "stop" for stage in ("extraction", "matching") for request in row["requests"][stage])
+        assert all(item["source_text"] in case.advert for item in row["extraction_items"])
+        assert row["retrieved_evidence_ids"] == sorted(card["id"] for card in case.cards)
+        assert not row["unsupported_covered"]
+        assert row["grounded_source_facts"] == row["total_source_facts"]
+        if case.expects_draft:
+            assert row["generation_status"] == "mock_ai_success"
+            assert row["word_limit_compliant"]
+            assert row["draft_fallback_reason"] is None
+        else:
+            assert row["decision"] == "SKIP"
+            assert row["generation_status"] == "eligibility_stop"
+            assert not row["requests"]["writing"]
+        covered = {item["requirement"]: item["evidence_ids"] for item in row["audit"] if item["status"] == "covered"}
+        for criterion, evidence_ids in case.split_evidence.items():
+            assert set(covered[criterion]) == set(evidence_ids)
+
+
+def test_unconfirmed_education_credential_cannot_dispatch_the_writer():
+    from dataclasses import replace
+
+    from backend.tests.synthetic_application_journeys import EDUCATION, QTS
+
+    model = Model("synthetic", Decimal(1), Decimal(1))
+    case = replace(EDUCATION, eligibility={**EDUCATION.eligibility, QTS: "unsure"})
+    row = evaluate_journey(model, model, Budget(Decimal(".50"), max_calls=2), scenario=case)
+    assert row["eligibility_correct"]
+    assert row["decision"] == "CONSIDER"
+    assert row["generation_status"] == "eligibility_stop"
+    assert not row["requests"]["writing"]

@@ -5,10 +5,11 @@ import json
 import os
 import sys
 from decimal import Decimal
+from functools import partial
 from pathlib import Path
 from time import perf_counter
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from backend.scripts.evaluate_application_engine import (
     INPUT_TOKEN_LIMIT,
@@ -22,6 +23,8 @@ from backend.scripts.evaluate_application_engine import (
     mock_response,
     parse_model,
 )
+
+from backend.tests.synthetic_application_journeys import CIVIL, EDUCATION, PRIVATE, JourneyCase
 
 JOB = {"title": "Museum Visitor Services Coordinator", "organisation": "Example Regional Museum"}
 SPLIT_CRITERION = "Experience of office administration and ability to answer telephone enquiries"
@@ -77,7 +80,27 @@ SOURCE = [
     },
 ]
 CHAT_CAPS = {"extraction": 1200, "matching": 2000}
-EXPECTED = {*OTHER_CRITERIA, SPLIT_CRITERION}
+ADMINISTRATION = JourneyCase(
+    "administration", JOB, ADVERT, SOURCE,
+    {SPLIT_CRITERION: ("updated booking records", "answered telephone enquiries"),
+     OTHER_CRITERIA[0]: ("reviewed visitor access reports",),
+     OTHER_CRITERIA[1]: ("communicated with families",)},
+    {ELIGIBILITY: "yes"}, split_evidence={SPLIT_CRITERION: ("administration", "telephone")},
+)
+SCENARIOS = {case.name: case for case in (ADMINISTRATION, CIVIL, EDUCATION, PRIVATE)}
+OWNER = "synthetic-evidence-owner"
+
+
+def maximum_requests(cases):
+    # One extraction and at most one matching request per case. The gold
+    # eligibility stop also limits dispatch even if extraction gets it wrong.
+    return sum(2 + case.expects_draft for case in cases)
+
+
+def maximum_estimate(chat_model, writer_model, cases):
+    chat_cost = sum(chat_model.cost(INPUT_TOKEN_LIMIT, cap) for cap in CHAT_CAPS.values())
+    writer_cost = writer_model.cost(INPUT_TOKEN_LIMIT, OUTPUT_TOKEN_LIMIT)
+    return sum(chat_cost + (writer_cost if case.expects_draft else 0) for case in cases)
 
 
 def chat_reply(payload):
@@ -85,40 +108,63 @@ def chat_reply(payload):
     return SimpleNamespace(choices=[choice])
 
 
-def mock_extraction(**request):
-    assert request["messages"][-1]["content"] == ADVERT
+def mock_extraction(scenario, **request):
+    assert request["messages"][-1]["content"] == scenario.advert
+    assert request["response_format"]["type"] == "json_object"
+    assert request["max_completion_tokens"] == CHAT_CAPS["extraction"]
+    assert "max_tokens" not in request and "temperature" not in request
     return chat_reply({"items": [
         {"text": text, "source_text": text, "category": category, "confidence": .95,
          "explicit_blocker": category == "eligibility"}
-        for text, category in [(SPLIT_CRITERION, "essential"), *[(item, "essential") for item in OTHER_CRITERIA],
-                               (ELIGIBILITY, "eligibility")]
+        for category, criteria in (("essential", sorted(scenario.essentials)), ("eligibility", scenario.eligibility))
+        for text in criteria
     ]})
 
 
-def mock_matching(**request):
+def mock_matching(scenario, **request):
+    assert request["response_format"]["json_schema"]["strict"] is True
+    assert request["max_completion_tokens"] == CHAT_CAPS["matching"]
+    assert "max_tokens" not in request and "temperature" not in request
     payload = json.loads(request["messages"][-1]["content"])
     cards = {card["id"]: card["facts"] for card in payload["evidence_cards"]}
-    entry = next(row for row in payload["requirements"] if row["requirement"] == SPLIT_CRITERION)
-    return chat_reply({"assessments": [{
-        "requirement_id": entry["requirement_id"],
-        "matches": [{
+    return chat_reply({"assessments": [
+        {"requirement_id": entry["requirement_id"], "matches": [{
             "evidence_id": card_id, "strength": "partial", "score": 66, "confidence": .9,
             "why": "The card establishes one component of the compound criterion.",
             "gaps": ["The other component occurs in a separate example."],
             "supporting_fact_ids": [fact["fact_id"] for fact in cards[card_id] if fact["field"] in {"actions", "outcome"}],
-        } for card_id in ("administration", "telephone")],
-    }]})
+        } for card_id in scenario.split_evidence.get(entry["requirement"], ()) if card_id in entry["evidence_ids"]]}
+        for entry in payload["requirements"]
+    ]})
 
 
-def evaluate_journey(chat_model, writer_model, budget, key=None):
+def synthetic_bank(cards):
+    """Exercise the real owner-filtered retrieval route against fixture rows."""
+    rows = [{**card, "user_id": OWNER} for card in cards]
+    rows += [
+        {**cards[0], "id": "other-owner", "user_id": "synthetic-other-owner"},
+        {**cards[0], "id": "profile-only", "user_id": OWNER, "source": "cv_profile"},
+    ]
+    db = Mock()
+
+    def filter_owner(field, value):
+        assert field == "user_id"
+        return Mock(execute=Mock(return_value=SimpleNamespace(data=[row for row in rows if row[field] == value])))
+
+    db.table.return_value.select.return_value.eq.side_effect = filter_owner
+    return db
+
+
+def evaluate_journey(chat_model, writer_model, budget, key=None, *, scenario=ADMINISTRATION):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
+    from lib.application_grounding import grounded_fact
     from lib.settings import settings
-    from routes import application_builder, vacancy_analysis, vacancy_intelligence
+    from routes import application_builder, evidence_bank, vacancy_analysis, vacancy_intelligence
 
     app = FastAPI()
-    for route in (vacancy_intelligence, vacancy_analysis, application_builder):
+    for route in (vacancy_intelligence, evidence_bank, vacancy_analysis, application_builder):
         app.include_router(route.router)
     client = None
     if key:
@@ -126,7 +172,8 @@ def evaluate_journey(chat_model, writer_model, budget, key=None):
         client = OpenAI(api_key=key, base_url="https://api.openai.com/v1", max_retries=0, timeout=45.0)
     adapters = {
         name: InstrumentedResponses(
-            chat_model, budget, client.chat.completions.create if client else mock, api="chat", output_limit=CHAT_CAPS[name],
+            chat_model, budget, client.chat.completions.create if client else partial(mock, scenario),
+            api="chat", output_limit=CHAT_CAPS[name],
         )
         for name, mock in (("extraction", mock_extraction), ("matching", mock_matching))
     }
@@ -151,21 +198,35 @@ def evaluate_journey(chat_model, writer_model, budget, key=None):
             patch.object(vacancy_intelligence, "verify_supabase_user"),
             patch.object(vacancy_analysis, "verify_supabase_user"),
             patch.object(application_builder, "verify_supabase_user"),
+            patch.object(evidence_bank, "verify_supabase_user", return_value={"id": OWNER}),
+            patch.object(evidence_bank, "_db", return_value=synthetic_bank(scenario.cards)),
             TestClient(app) as api,
         ):
-            extracted = post(api, "/vacancy-intelligence", {"vacancy_text": ADVERT}, "extraction")
+            extracted = post(api, "/vacancy-intelligence", {"vacancy_text": scenario.advert}, "extraction")
+            started = perf_counter()
+            evidence_response = api.get("/evidence")
+            evidence_response.raise_for_status()
+            cards = evidence_response.json()
+            latency["retrieval"] = round((perf_counter() - started) * 1000)
+            expected_ids = {card["id"] for card in scenario.cards}
+            if {card["id"] for card in cards} != expected_ids or any(card["user_id"] != OWNER for card in cards):
+                raise RuntimeError("Synthetic Evidence Bank returned unexpected candidate records")
             requirements = [
                 {"text": row["text"], "category": row["category"], "blocker": row["explicit_blocker"]}
                 for row in (*extracted["eligibility"], *extracted["requirements"])
             ]
             for row in requirements:
                 if row["category"] == "eligibility":
-                    row["eligibility_answer"] = "yes" if row["text"] == ELIGIBILITY else "unsure"
-            analysis = post(api, "/vacancy-analysis", {"job": JOB, "requirements": requirements, "evidence_cards": SOURCE}, "matching")
+                    row["eligibility_answer"] = scenario.eligibility.get(row["text"], "unsure")
+            analysis = post(api, "/vacancy-analysis", {"job": scenario.job, "requirements": requirements, "evidence_cards": cards}, "matching")
             remaining = [row for row in analysis["requirements"] if row["category"] != "eligibility"]
             eligibility = [row for row in analysis["requirements"] if row["category"] == "eligibility"]
-            safe_to_draft = all(row["status"] == "met" for row in eligibility) and any(
-                row["requirement"] == ELIGIBILITY for row in eligibility
+            actual_eligibility = {row["requirement"]: row["status"] for row in eligibility}
+            expected_eligibility = {criterion: {"yes": "met", "no": "not-met", "unsure": "unconfirmed"}[answer]
+                                    for criterion, answer in scenario.eligibility.items()}
+            safe_to_draft = (
+                scenario.expects_draft and actual_eligibility == expected_eligibility
+                and analysis["decision"] != "SKIP"
             )
             draft = None
             if safe_to_draft:
@@ -178,50 +239,67 @@ def evaluate_journey(chat_model, writer_model, budget, key=None):
                         "evidence_facts": [{"evidence_id": entry["id"], "facts": entry["supporting_facts"]} for entry in links],
                     })
                 draft = post(api, "/application-builder", {
-                    "job": JOB, "word_limit": 200, "application_type": "statement_of_suitability",
-                    "requirements": writer_requirements, "evidence_cards": SOURCE,
+                    "job": scenario.job, "word_limit": scenario.word_limit, "application_type": scenario.application_type,
+                    "requirements": writer_requirements, "evidence_cards": cards,
                 }, "writing")
     finally:
         if client:
             client.close()
-    clause_markers = (
-        ("updated booking records", "answered telephone enquiries"),
-        ("reviewed visitor access reports",),
-        ("communicated with families",),
-    )
     prose = draft["draft"].casefold() if draft else ""
     actual_essentials = {row["text"] for row in requirements if row["category"] == "essential"}
+    audit = draft["coverage"] if draft else []
+    covered = {row["requirement"] for row in audit if row["status"] == "covered"}
+    cards_by_id = {card["id"]: SimpleNamespace(**card) for card in cards}
+    claims = [fact for paragraph in draft["paragraphs"] for fact in paragraph["supporting_facts"]] if draft else []
+    grounded = sum(fact["evidence_id"] in cards_by_id
+                   and grounded_fact(cards_by_id[fact["evidence_id"]], fact) is not None for fact in claims)
     return {
-        "mode": "live-journey" if key else "offline-mock", "calls": budget.calls, "reserved_usd": str(budget.reserved),
-        "extraction_provider": extracted["provider"],
-        "extraction_missing_essentials": sorted(EXPECTED - actual_essentials),
-        "extraction_extra_essentials": sorted(actual_essentials - EXPECTED),
+        "scenario": scenario.name, "mode": "live-journey" if key else "offline-mock",
+        "calls": sum(len(adapter.requests) for adapter in adapters.values()), "reserved_usd": str(budget.reserved),
+        "extraction_provider": extracted["provider"], "extraction_items": [
+            row for section in ("eligibility", "requirements", "practical") for row in extracted[section]
+        ],
+        "extraction_missing_essentials": sorted(scenario.essentials - actual_essentials),
+        "extraction_extra_essentials": sorted(actual_essentials - scenario.essentials),
+        "retrieved_evidence_ids": sorted(expected_ids),
         "analysis_provider": analysis["analysis_provider"], "decision": analysis["decision"],
-        "eligibility": [{"requirement": row["requirement"], "status": row["status"]} for row in eligibility],
+        "eligibility": [{"requirement": text, "status": status} for text, status in actual_eligibility.items()],
+        "eligibility_correct": actual_eligibility == expected_eligibility,
         "matches": [{"requirement": row["requirement"], "strength": row["match_strength"],
-                     "top_evidence": row["evidence"][0]["id"] if row["evidence"] else None} for row in remaining],
-        "generation_status": generation_status(draft, live=bool(key)) if draft else "eligibility_stop",
+                     "top_evidence": row["evidence"][0]["id"] if row["evidence"] else None,
+                     "evidence_ids": [entry["id"] for entry in row["evidence"]]} for row in remaining],
+        "generation_status": generation_status(draft, live=bool(key)) if draft else (
+            "eligibility_stop" if not scenario.expects_draft and actual_eligibility == expected_eligibility
+            else "unexpected_draft_stop"
+        ),
         "draft_provider": draft["provider"] if draft else None,
         "draft_fallback_reason": draft["fallback_reason"] if draft else None,
-        "word_count": draft["word_count"] if draft else 0,
-        "word_limit_compliant": draft["word_count"] <= 200 if draft else None,
-        "audit": draft["coverage"] if draft else [],
+        "word_count": draft["word_count"] if draft else 0, "word_limit": scenario.word_limit,
+        "word_limit_compliant": draft["word_count"] <= scenario.word_limit if draft else None,
+        "audit": audit,
+        "supported_audited": (len(covered & scenario.expected_prose.keys()) if draft else None),
+        "supported_eligible": len(scenario.expected_prose) if scenario.expects_draft else 0,
+        "unsupported_covered": sorted(covered - scenario.expected_prose.keys()),
+        "grounded_source_facts": grounded, "total_source_facts": len(claims),
         "prose_markers": {criterion: all(marker in prose for marker in markers)
-                          for criterion, markers in zip((SPLIT_CRITERION, *OTHER_CRITERIA), clause_markers)},
+                          for criterion, markers in scenario.expected_prose.items()},
         "stage_latency_ms": latency,
         "requests": {stage: adapter.requests for stage, adapter in adapters.items()},
+        "review_source": {"advert": scenario.advert, "evidence_cards": scenario.cards},
         "draft": draft["draft"] if draft else "",
     }
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--allow-live-journey", action="store_true", help="Confirm separate approval for the three-stage journey")
+    parser.add_argument("--allow-live-journey", action="store_true", help="Confirm separate approval for the selected journey matrix")
+    parser.add_argument("--scenario", choices=SCENARIOS, action="append", help="Defaults to all four scenarios")
     parser.add_argument("--chat-model", type=parse_model)
     parser.add_argument("--writer-model", type=parse_model)
     parser.add_argument("--max-estimated-usd", type=Decimal)
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
+    cases = [SCENARIOS[name] for name in dict.fromkeys(args.scenario or SCENARIOS)]
     key = None
     limit = args.max_estimated_usd if args.max_estimated_usd is not None else Decimal("1")
     if not limit.is_finite() or limit <= 0:
@@ -230,20 +308,26 @@ def main():
         key = os.environ.get("JOBSLEUTH_EVAL_OPENAI_API_KEY")
         if not key or not args.chat_model or not args.writer_model or args.max_estimated_usd is None:
             parser.error("Live journey requires separate approval, a dedicated key, model rates and an explicit budget")
-        estimate = sum(args.chat_model.cost(INPUT_TOKEN_LIMIT, cap) for cap in CHAT_CAPS.values())
-        estimate += args.writer_model.cost(INPUT_TOKEN_LIMIT, OUTPUT_TOKEN_LIMIT)
+        estimate = maximum_estimate(args.chat_model, args.writer_model, cases)
         if estimate > limit:
             parser.error(f"The journey could reserve up to USD {estimate}")
     synthetic = Model("synthetic", Decimal(1), Decimal(1))
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     with isolated_directory():
         try:
-            report = evaluate_journey(args.chat_model or synthetic, args.writer_model or synthetic, Budget(limit, max_calls=3), key)
+            budget = Budget(limit, max_calls=maximum_requests(cases))
+            rows = [evaluate_journey(args.chat_model or synthetic, args.writer_model or synthetic, budget, key, scenario=case)
+                    for case in cases]
         except EvaluationAuthenticationError as error:
             parser.exit(1, f"{error}\n")
+    report = {
+        "mode": "live-journey" if key else "offline-mock", "calls": budget.calls, "max_calls": budget.max_calls,
+        "reserved_usd": str(budget.reserved), "scenarios": rows,
+    }
     if args.output:
         args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({key: value for key, value in report.items() if key != "draft"}, indent=2))
+    report["scenarios"] = [{k: v for k, v in row.items() if k not in {"draft", "review_source"}} for row in rows]
+    print(json.dumps(report, indent=2))
 
 
 if __name__ == "__main__":

@@ -80,7 +80,7 @@ class InstrumentedResponses:
 
     def create(self, **request):
         self.check_authentication()
-        output_parameter = "max_tokens" if self.api == "chat" else "max_output_tokens"
+        output_parameter = "max_completion_tokens" if self.api == "chat" else "max_output_tokens"
         request.update(model=self.model.name, store=False, service_tier="default")
         request[output_parameter] = self.output_limit
         # One token per UTF-8 byte plus protocol headroom gives a conservative

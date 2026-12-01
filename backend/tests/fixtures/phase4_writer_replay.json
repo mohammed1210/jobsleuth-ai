@@ -1,0 +1,156 @@
+{
+  "case_inputs": {
+    "clinic": {
+      "advert": "Patient Services Assistant\nAlder Community Clinic\n\nWhat you will need:\n- Confident telephone manner\n- Experience of office administration\n- Attention to detail and ability to work to deadlines\n- Experience interpreting clinical test results\n\nEligibility:\n- You must have the right to work in the UK.\n\nHow to apply\nPlease submit a cover letter of up to 250 words.",
+      "format": "cover_letter",
+      "word_limit": 250,
+      "evidence_cards": [
+        {
+          "id": "clinic-0",
+          "title": "clinic example 1",
+          "situation": "Patients were calling the reception line about appointments.",
+          "actions": [
+            "I answered telephone enquiries and explained how to rearrange appointments."
+          ],
+          "outcome": "Callers received a confirmed appointment time."
+        },
+        {
+          "id": "clinic-1",
+          "title": "clinic example 2",
+          "situation": "The team was preparing the next day's rooms and clinics.",
+          "actions": [
+            "I updated booking records in a spreadsheet and arranged staff meetings."
+          ],
+          "outcome": "The team could see which rooms were available."
+        },
+        {
+          "id": "clinic-2",
+          "title": "clinic example 3",
+          "situation": "A booking report contained duplicate entries.",
+          "actions": [
+            "I cross-checked records, corrected the errors and submitted the report."
+          ],
+          "outcome": "The checked report was submitted before the agreed deadline."
+        }
+      ],
+      "criteria": [
+        "Confident telephone manner",
+        "Experience of office administration",
+        "Attention to detail and ability to work to deadlines",
+        "Experience interpreting clinical test results"
+      ]
+    },
+    "rail": {
+      "advert": "Station Support Supervisor\nExample March Rail\n\nWhat you will need:\n- Experience supervising staff\n- Experience checking accessibility inspection records\n- Ability to communicate with passengers\n- Experience maintaining railway signalling equipment\n\nEligibility:\n- You must have the right to work in the UK.\n\nHow to apply\nPlease submit a supporting statement of up to 100 words.",
+      "format": "statement_of_suitability",
+      "word_limit": 100,
+      "evidence_cards": [
+        {
+          "id": "rail-0",
+          "title": "rail example 1",
+          "situation": "A station shift needed cover.",
+          "actions": [
+            "I supervised staff during the changeover and assigned platform duties."
+          ],
+          "outcome": "Colleagues covered every platform."
+        },
+        {
+          "id": "rail-1",
+          "title": "rail example 2",
+          "situation": "The station was preparing for a review.",
+          "actions": [
+            "I checked accessibility inspection records and flagged a missing entry for the ramp."
+          ],
+          "outcome": "The officer wrote the missing entry before the review."
+        },
+        {
+          "id": "rail-2",
+          "title": "rail example 3",
+          "situation": "A closure changed boarding arrangements.",
+          "actions": [
+            "I communicated with passengers and explained which entrance they could use."
+          ],
+          "outcome": "Passengers reached the correct platform."
+        }
+      ],
+      "criteria": [
+        "Experience supervising staff",
+        "Experience checking accessibility inspection records",
+        "Ability to communicate with passengers",
+        "Experience maintaining railway signalling equipment"
+      ]
+    },
+    "civil": {
+      "advert": "Casework Officer\nExample Department for Licensing\n\nWhat you will need:\n- Ability to make effective decisions\n- Ability to deliver at pace under pressure\n- Ability to communicate casework decisions\n- Previous experience chairing formal appeals\n\nEligibility:\n- You must have the right to work in the UK.\n\nHow to apply\nPlease submit a Civil Service behaviour response of up to 250 words.",
+      "format": "criteria_response",
+      "word_limit": 250,
+      "evidence_cards": [
+        {
+          "id": "civil-0",
+          "title": "civil example 1",
+          "situation": "Two records gave different accounts of a case handover.",
+          "actions": [
+            "I made an effective decision by comparing the case records and asking the duty officer to confirm the handover."
+          ],
+          "outcome": "I recommended correcting the case record and the duty officer agreed."
+        },
+        {
+          "id": "civil-1",
+          "title": "civil example 2",
+          "situation": "A casework bundle was due before the afternoon handover.",
+          "actions": [
+            "I adjusted the casework order, prioritised urgent tasks and completed the bundle."
+          ],
+          "outcome": "The checked bundle was delivered before the scheduled deadline."
+        },
+        {
+          "id": "civil-2",
+          "title": "civil example 3",
+          "situation": "The casework review affected service colleagues.",
+          "actions": [
+            "I communicated casework decisions by briefing service colleagues and explaining what evidence had been reviewed."
+          ],
+          "outcome": "Colleagues could respond consistently to enquiries."
+        }
+      ],
+      "criteria": [
+        "Ability to make effective decisions",
+        "Ability to deliver at pace under pressure",
+        "Ability to communicate casework decisions",
+        "Previous experience chairing formal appeals"
+      ]
+    }
+  },
+  "samples": [
+    {
+      "case": "civil",
+      "draft": "I compared case records that gave conflicting accounts of a handover and asked the duty officer to confirm what had happened. Rather than rely on either account alone, I used that check to inform my recommendation that the case record be corrected. The duty officer agreed with my recommendation.\n\nI changed the order of my casework to complete a bundle that was due before the afternoon handover. I gave urgent tasks priority rather than continuing in the original order. The checked bundle was delivered ahead of the scheduled deadline.\n\nI briefed the service colleagues affected by a casework review so they could respond consistently to enquiries. As well as communicating the decisions, I explained what evidence had been reviewed. That gave colleagues a common basis for their responses.",
+      "sample": "R01"
+    },
+    {
+      "case": "clinic",
+      "draft": "I am applying for the Patient Services Assistant role at Alder Community Clinic.\n\nI answered the reception line when patients called about appointments. I explained how to rearrange an appointment, and callers received a confirmed appointment time. I would bring the same approach to telephone enquiries at Alder Community Clinic: explain what the patient needs to do in straightforward terms and make sure they know which appointment time to expect.\n\nI updated booking records in a spreadsheet and arranged staff meetings as the team prepared rooms for the next day’s clinics. Keeping the bookings up to date meant colleagues could see which rooms were available while they planned the day ahead. As a Patient Services Assistant, I would use that experience to keep booking information useful to the colleagues who rely on it.\n\nI cross-checked records when a booking report contained duplicate entries, corrected the errors and submitted the checked report before the agreed deadline. At Alder Community Clinic, I would apply that discipline to time-sensitive administrative work by allowing time to compare entries with the relevant records and correct discrepancies before a report is due.\n\nThank you for considering my application.",
+      "sample": "R02"
+    },
+    {
+      "case": "civil",
+      "draft": "When case records gave different accounts of a handover, I compared them and asked the duty officer to confirm what had happened. I recommended correcting the case record, and the duty officer agreed.\n\nWith a casework bundle due before the afternoon handover, I adjusted the casework order, prioritised urgent tasks and completed the bundle. The checked bundle was delivered before the scheduled deadline.\n\nWhen a casework review affected service colleagues, I briefed them on the decisions and explained what evidence had been reviewed. This enabled colleagues to respond consistently to enquiries.",
+      "sample": "R03"
+    },
+    {
+      "case": "rail",
+      "draft": "When a station shift needed cover, I supervised staff during the changeover and assigned platform duties. Colleagues covered every platform.\n\nWhile the station was preparing for a review, I checked accessibility inspection records and flagged a missing ramp entry. The officer wrote the entry before the review.\n\nWhen a closure changed boarding arrangements, I communicated with passengers and explained which entrance they could use. Passengers reached the correct platform.",
+      "sample": "R04"
+    },
+    {
+      "case": "clinic",
+      "draft": "I am applying for the Patient Services Assistant role at Alder Community Clinic.\n\nI answered telephone enquiries from patients about appointments and explained how to rearrange them, so callers received a confirmed appointment time. This experience would help me handle appointment enquiries clearly in a patient services role.\n\nWhile the team prepared rooms and clinics for the next day, I updated booking records in a spreadsheet and arranged staff meetings. The team could see which rooms were available. These administrative skills would transfer to supporting the clinic’s daily organisation.\n\nWhen a booking report contained duplicate entries, I cross-checked the records, corrected the errors and submitted the checked report before the agreed deadline. I would bring the same attention to detail to administrative work at Alder Community Clinic.\n\nThank you for considering my application.",
+      "sample": "R05"
+    },
+    {
+      "case": "rail",
+      "draft": "I supervised staff during a changeover when a station shift needed cover. I assigned platform duties so that colleagues covered every platform.\n\nI checked the accessibility inspection records as the station prepared for a review. I found that the entry for the ramp was missing and flagged the gap. The officer completed the entry before the review.\n\nI explained the revised boarding arrangements to passengers when a closure changed their route. By telling them which entrance they could use, I helped them reach the correct platform.",
+      "sample": "R06"
+    }
+  ]
+}

@@ -43,14 +43,39 @@ Writer examples assume 3,500 input and 1,000 output tokens including reasoning. 
 
 The six-request writer envelope reserves at most USD 0.2892 at the listed uncached Standard rates and per-request caps of 24,000 estimated input tokens and 1,600 output tokens. The estimator uses UTF-8 bytes plus protocol headroom. Live reports estimate Standard charges from returned token counts and record cached and reasoning detail. Billing, cache writes and any account pricing should be reconciled against the dedicated evaluation project. The local reservation is an estimate. Use an approved project spend alert or limit. The client uses the Standard service tier, no SDK retries and a 45-second request timeout.
 
-## Round B · separate extraction-to-draft journey
+## Phase 4 museum rehearsal
 
 The museum visitor services fixture couples office administration and telephone enquiries into one essential. Separate genuine cards prove the two components and a lookalike card explicitly disclaims both. Two other essentials have direct evidence. The offline rehearsal now verifies strong matching, substantive prose and audited coverage for all three essentials. Run the real endpoints together after separate approval. Inspect extraction source fidelity, confirmed eligibility, semantic rankings, final prose and the audit. Record each stage's provider or fallback and verify that the compound prose keeps both episodes distinct.
 
 ```sh
-python -m backend.scripts.evaluate_application_journey \
+python -m backend.scripts.evaluate_application_journey --scenario administration \
   --chat-model gpt-4o-mini,0.15,0.60 --writer-model gpt-6.1-terra,1,5 \
   --max-estimated-usd 1 --output /tmp/jobsleuth-journey-review.json
 ```
 
-This command is offline. `--allow-live-journey` additionally requires separate approval for at most three requests, a dedicated key, explicit model rates and a budget. The writer approval applies only to Round A. GPT-4o mini is scheduled to retire on 14 January 2027. Use the existing model only while available for the separately authorised baseline. OpenAI lists GPT-6 Luna as its replacement. Verify the candidate with the actual chat adapter and its structured-output parameters before setting `OPENAI_VACANCY_MODEL` for a release. [OpenAI deprecations](https://developers.openai.com/api/docs/deprecations) Output caps are 1,200 tokens for extraction, 2,000 for matching and 1,600 for drafting. The provisional reservation at the listed rates is at most USD 0.04112. If the combined compound remains unaddressed, report the limitation even when the other criteria and safeguards check out. Reviewers should also verify that separate episodes have not been merged into a fabricated joint achievement.
+The Phase 4 museum-only rehearsal was offline. The expanded proposal below covers the next live round. The writer approval applies only to Round A.
+
+## Phase 5 proposal · four-scenario journey
+
+The expanded runner defaults to four synthetic vacancies spanning administration, Civil Service, education and private-sector dispatch. It calls the real extraction, Evidence Bank read, analysis and writer endpoints in process. The Evidence Bank uses a synthetic store and account, including a foreign-owner decoy and a profile-only row. Analysis retrieves and ranks cards, calls the semantic matcher only for ambiguous criteria, and passes returned evidence links to the distributed planner and writer. The teaching vacancy has an unmet mandatory qualification, so the runner suppresses writing even if an upstream model misses the gate. Civil Service appeals and powered lifting equipment are deliberately unsupported. Two compound cases require distinct cards.
+
+Run the offline rehearsal from the repository root with no live flag:
+
+```sh
+python -m backend.scripts.evaluate_application_journey \
+  --chat-model gpt-6.1-terra,1,5 --writer-model gpt-6.1-terra,1,5 \
+  --max-estimated-usd 0.50 --output /tmp/jobsleuth-journey-review.json
+```
+
+**Proposed live approval** covers only these four scenarios, one pass, and **11 requests at most**. Use Terra for the Chat Completions extraction and matching adapters and the Responses writer. The public model catalog lists both endpoints and structured outputs. Earlier live results establish writer access in the evaluation project. Extraction JSON mode, strict matching schema, and access with the dedicated credential still require the approved live round. GPT‑6 Luna is the economical extraction/matching replacement candidate when a later comparison is approved. [Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra) · [Luna](https://developers.openai.com/api/docs/models/gpt-6-luna) · [Chat Completions reference](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)
+
+| Stage | Maximum requests | Estimated input cap per request | Output cap per request |
+| --- | ---: | ---: | ---: |
+| Extraction | 4 | 24,000 | 1,200 |
+| Batched semantic matching | 4 | 24,000 | 2,000 |
+| Application writing | 3 | 24,000 | 1,600 |
+| Evidence retrieval, eligibility, planning and audit | 0 | 0 | 0 |
+
+At published Standard rates of $1 input and $5 output per million tokens, the maximum estimates are 264,000 input and 17,600 output tokens, costing **$0.352** at uncached rates or **$0.418** if all input were billed at the published 30-minute cache-write rate. The proposed total authorisation ceiling is **$0.50**. The runner estimates input conservatively from request bytes and headroom and uses provider-reported usage for observed cost. Use the dedicated protected evaluation key and isolated project controls. SDK retries are disabled, provider requests use Standard processing and have a 45-second timeout, and the whole matrix stops on HTTP 401/403. The approved invocation would add `--allow-live-journey` to the command above.
+
+Inspect the manifest in this order. Check verbatim source support and mandatory credential classification in extraction. Check correct confirmation, blocked and unconfirmed behaviour. Verify that retrieval and top matches select the expected cards. Check independent compound episodes and all visible claims against source cards, then reconcile independent criterion ratings with audit tags. Record draft word limits, provider and fallback reasons, per-stage latency, token usage and cost. Exact prose markers and valid citations are diagnostics. A reviewer still checks factual entailment. Evaluate at least 90% supported-essential coverage, zero material unsupported claims, zero critical eligibility errors or cross-account exposure, and explicit labels for every fallback. Stop the pilot gate on any breach.
