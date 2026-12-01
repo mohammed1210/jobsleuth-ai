@@ -713,14 +713,15 @@ def deterministic_extract(vacancy_text: str) -> list[dict[str, Any]]:
         # explicit essential list is a candidate-confirmed prerequisite.
         # Treat it as an eligibility check rather than pretending an Evidence
         # Bank anecdote can prove possession of that qualification.
-        bare_qts_requirement = (
+        qts_prerequisite = (
             section in {"essential", "eligibility"}
             and bool(re.fullmatch(
+                r"(?:(?:(?:you|candidates|applicants)\s+)?must\s+(?:hold|have|possess)\s+(?:current\s+)?)?"
                 r"(?:qualified teacher status(?:\s*\(qts\))?|qts)\.?",
                 lowered,
             ))
         )
-        if bare_qts_requirement:
+        if qts_prerequisite:
             items.append(_item(line, "eligibility", 0.96, explicit_blocker=True))
             continue
 

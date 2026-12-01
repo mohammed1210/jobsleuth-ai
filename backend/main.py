@@ -33,7 +33,7 @@ def _allowed_origins() -> list[str]:
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_allowed_origins(),
-    allow_origin_regex=r"^https:\/\/.*(\.vercel\.app|\.app\.github\.dev|\.github\.dev)$",
+    allow_origin_regex=None if settings.ISOLATED_STAGING else r"^https:\/\/.*(\.vercel\.app|\.app\.github\.dev|\.github\.dev)$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -71,6 +71,7 @@ def config_status() -> dict:
     return {
         "status": "ok",
         "service": "jobsleuth-backend",
+        "isolated_staging": settings.ISOLATED_STAGING,
         "supabase": {
             "configured": bool(settings.SUPABASE_URL and settings.SUPABASE_SERVICE_ROLE_KEY),
             "url_present": bool(settings.SUPABASE_URL),

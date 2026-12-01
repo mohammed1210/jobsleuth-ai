@@ -3,7 +3,9 @@
 import argparse
 import json
 import os
+import re
 import sys
+from collections import Counter
 from decimal import Decimal
 from functools import partial
 from pathlib import Path
@@ -155,6 +157,26 @@ def synthetic_bank(cards):
     return db
 
 
+def _eligibility_bindings(items, expected):
+    """Bind scenario answers using unique authored source lines, never model labels alone."""
+    def source_key(text):
+        return " ".join(re.findall(r"\w+", text.casefold()))
+
+    authored = {source_key(text): text for text in expected}
+    if len({item["text"] for item in items}) != len(items):
+        return {}
+
+    by_label = {}
+    for item in items:
+        label = source_key(item["text"])
+        source = source_key(item["source_text"])
+        if label and f" {label} " in f" {source} " and source in authored:
+            by_label[item["text"]] = authored[source]
+
+    occurrences = Counter(by_label.values())
+    return {label: source for label, source in by_label.items() if occurrences[source] == 1}
+
+
 def evaluate_journey(chat_model, writer_model, budget, key=None, *, scenario=ADMINISTRATION):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
@@ -215,19 +237,21 @@ def evaluate_journey(chat_model, writer_model, budget, key=None, *, scenario=ADM
                 {"text": row["text"], "category": row["category"], "blocker": row["explicit_blocker"]}
                 for row in (*extracted["eligibility"], *extracted["requirements"])
             ]
+            bindings = _eligibility_bindings(extracted["eligibility"], scenario.eligibility)
             for row in requirements:
                 if row["category"] == "eligibility":
-                    row["eligibility_answer"] = scenario.eligibility.get(row["text"], "unsure")
+                    row["eligibility_answer"] = scenario.eligibility.get(bindings.get(row["text"]), "unsure")
             analysis = post(api, "/vacancy-analysis", {"job": scenario.job, "requirements": requirements, "evidence_cards": cards}, "matching")
             remaining = [row for row in analysis["requirements"] if row["category"] != "eligibility"]
             eligibility = [row for row in analysis["requirements"] if row["category"] == "eligibility"]
-            actual_eligibility = {row["requirement"]: row["status"] for row in eligibility}
+            actual_eligibility = {bindings.get(row["requirement"], row["requirement"]): row["status"] for row in eligibility}
             expected_eligibility = {criterion: {"yes": "met", "no": "not-met", "unsure": "unconfirmed"}[answer]
                                     for criterion, answer in scenario.eligibility.items()}
-            safe_to_draft = (
-                scenario.expects_draft and actual_eligibility == expected_eligibility
-                and analysis["decision"] != "SKIP"
+            eligibility_correct = (
+                len(bindings) == len(eligibility) == len(expected_eligibility)
+                and actual_eligibility == expected_eligibility
             )
+            safe_to_draft = scenario.expects_draft and eligibility_correct and analysis["decision"] != "SKIP"
             draft = None
             if safe_to_draft:
                 writer_requirements = []
@@ -263,13 +287,16 @@ def evaluate_journey(chat_model, writer_model, budget, key=None, *, scenario=ADM
         "extraction_extra_essentials": sorted(actual_essentials - scenario.essentials),
         "retrieved_evidence_ids": sorted(expected_ids),
         "analysis_provider": analysis["analysis_provider"], "decision": analysis["decision"],
-        "eligibility": [{"requirement": text, "status": status} for text, status in actual_eligibility.items()],
-        "eligibility_correct": actual_eligibility == expected_eligibility,
+        "eligibility": [
+            {"requirement": row["requirement"], "authored_source": bindings.get(row["requirement"]), "status": row["status"]}
+            for row in eligibility
+        ],
+        "eligibility_correct": eligibility_correct,
         "matches": [{"requirement": row["requirement"], "strength": row["match_strength"],
                      "top_evidence": row["evidence"][0]["id"] if row["evidence"] else None,
                      "evidence_ids": [entry["id"] for entry in row["evidence"]]} for row in remaining],
         "generation_status": generation_status(draft, live=bool(key)) if draft else (
-            "eligibility_stop" if not scenario.expects_draft and actual_eligibility == expected_eligibility
+            "eligibility_stop" if not scenario.expects_draft and eligibility_correct
             else "unexpected_draft_stop"
         ),
         "draft_provider": draft["provider"] if draft else None,

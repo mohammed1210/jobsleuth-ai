@@ -145,3 +145,48 @@ def test_unconfirmed_education_credential_cannot_dispatch_the_writer():
     assert row["decision"] == "CONSIDER"
     assert row["generation_status"] == "eligibility_stop"
     assert not row["requests"]["writing"]
+
+
+def test_replay_live_extraction_items_through_corrected_journey(monkeypatch):
+    import json
+    from pathlib import Path
+
+    from backend.scripts import evaluate_application_journey as journey
+
+    replay_path = Path(__file__).parent / "fixtures" / "phase6_extraction_replay.json"
+    captured = json.loads(replay_path.read_text())
+    monkeypatch.setattr(journey, "mock_extraction", lambda scenario, **_: journey.chat_reply({
+        "items": captured[scenario.name],
+    }))
+    model = Model("synthetic", Decimal(1), Decimal(1))
+    cases = list(journey.SCENARIOS.values())
+    budget = Budget(Decimal(".50"), max_calls=journey.maximum_requests(cases))
+    results = [journey.evaluate_journey(model, model, budget, scenario=case) for case in cases]
+    assert all(row["eligibility_correct"] for row in results)
+    assert all(not row["extraction_missing_essentials"] and not row["extraction_extra_essentials"] for row in results)
+    assert sum(row["supported_audited"] or 0 for row in results) == 8
+    assert all(not row["unsupported_covered"] for row in results)
+    assert all(row["grounded_source_facts"] == row["total_source_facts"] for row in results)
+    for case, row in zip(cases, results, strict=True):
+        if case.expects_draft:
+            assert row["generation_status"] == "mock_ai_success" and row["word_limit_compliant"]
+        else:
+            assert row["decision"] == "SKIP"
+            assert row["generation_status"] == "eligibility_stop"
+            assert not row["requests"]["writing"]
+        audit = {item["requirement"]: item["evidence_ids"] for item in row["audit"] if item["status"] == "covered"}
+        for criterion, cards in case.split_evidence.items():
+            assert set(audit[criterion]) == set(cards)
+
+
+@pytest.mark.parametrize("items", [
+    [{"text": "Right to work in the UK", "source_text": "You must confirm your right to work in the UK."}],
+    [{"text": "Current Qualified Teacher Status", "source_text": "You must have the right to work in the UK."}],
+    [{"text": "Right to work in the UK", "source_text": "You must have the right to work in the UK."},
+     {"text": "have the right to work", "source_text": "You must have the right to work in the UK."}],
+])
+def test_eligibility_binding_rejects_different_sources_mismatched_labels_and_duplicate_answers(items):
+    from backend.scripts.evaluate_application_journey import _eligibility_bindings
+    from backend.tests.synthetic_application_journeys import RIGHT_TO_WORK
+
+    assert _eligibility_bindings(items, {RIGHT_TO_WORK: "yes"}) == {}

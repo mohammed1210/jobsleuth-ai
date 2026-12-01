@@ -2,7 +2,9 @@
 
 ## Decision
 
-GPT‑6.1 Terra is the provisional staging writer. The six Phase 4 writer samples now audit all 18 supported essentials in offline replay. The Phase 5 mocked journey, browser and disposable database checks inform staging preparation. Hold the external pilot until the second blinded review, the approved live journey and the two-account checks on a real isolated staging instance pass. [Engineering scorecard](ENGINEERING_LOG.md) · [Live journey proposal](LIVE_APPLICATION_EVALUATION.md#phase-5-proposal--four-scenario-journey)
+GPT‑6.1 Terra remains the provisional staging writer. The Phase 6 live journey confirmed Terra access for extraction and semantic matching. A runner binding defect suppressed all three expected writer calls. The offline replay of captured outputs verifies the fix, restored compound criteria, and the mandatory teaching qualification gate. The live writing, final coverage and word-cap gates for the complete journey remain open.
+
+Hold the five-user pilot until a fresh live run is explicitly approved and passes, the independent writing review is complete, the final patch is reviewed, and the hosted checks pass on a verified isolated staging pair. The first live writer comparison and its 18/18 offline audit replay still stand. [Engineering scorecard](ENGINEERING_LOG.md#2026-12-01--assignment-001-phase-6) · [Isolated staging plan and smoke](APPLICATION_STAGING_PLAN.md)
 
 ## Isolated staging configuration
 
@@ -25,8 +27,8 @@ FEATURE_SCRAPE_INTERNAL=false
 ## Before approval
 
 - Record the exact PR commit, reviewer disposition, both green CI runs and the isolated Postgres RLS result. Require all security-critical findings to be resolved.
-- Obtain a second reviewer’s signed-off ratings on the anonymised packet before disclosing the model key. Reconcile differences in criterion coverage, factual accuracy and quality against the source evidence. Get explicit approval for the live journey, check the project budget, then review provider costs and latency before setting an operating forecast. [Live evaluation and cost model](LIVE_APPLICATION_EVALUATION.md)
-- Rehearse on an isolated staging account pair with separate synthetic Evidence Banks. Confirm owner A cannot read or update owner B's evidence or see their stored draft after a sign-in switch.
+- Obtain a second reviewer’s signed-off ratings on the downloadable anonymised packet before disclosing the model key. Reconcile differences in criterion coverage, factual accuracy and quality against the source evidence. Get fresh explicit approval for a corrected live journey. The Phase 6 approval covered one pass and its remaining request capacity is closed. Confirm costs and latency after an end-to-end pass. [Live evaluation and cost model](LIVE_APPLICATION_EVALUATION.md)
+- Select or create authorised staging-only resources before setting variables. Run the non-chargeable hosted staging smoke on the pinned deployment pair, then walk through sign-out and account switching in the protected preview. Confirm owner A cannot read or update owner B's evidence or see their stored draft. [Staging and rollback plan](APPLICATION_STAGING_PLAN.md)
 - Verify an advert or criteria edit moves the old text into recovery and leaves the new draft clear. Change a CV or evidence card while analysis is pending and check that a stale request cannot replace the newer result. Verify a failed regeneration leaves the previously accepted text and audit in place.
 - Check a qualifying applicant, an applicant who fails eligibility, a negated action, a manager-owned outcome, and an unfamiliar compound requirement. Review generated prose and fallback labelling against the underlying facts. Include a short-cap document and verify both the actual word count and the audited coverage.
 - Record the known-good backend and frontend versions as a pair, plus the last known-good supported model configuration. No database migration accompanies this change. The release owner must explicitly accept pilot scope, stop conditions and rollback ownership.

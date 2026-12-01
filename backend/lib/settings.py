@@ -39,6 +39,7 @@ class Settings(BaseSettings):
     FRONTEND_URL: str = "http://localhost:3000"
     ALLOWED_ORIGINS: str = ""
     ENABLE_DEBUG_ROUTES: bool = False
+    ISOLATED_STAGING: bool = False
 
 
 settings = Settings()
