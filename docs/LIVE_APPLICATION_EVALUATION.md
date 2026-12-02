@@ -88,3 +88,8 @@ The owner approved one pass under the Phase 5 limits. The existing runner made s
 ### Phase 7 disposition
 
 The corrected one-pass run on `f077a12` completed ten requests at an estimated **$0.020934**. The evaluated app accepted three AI applications and blocked the teaching vacancy. Independent criterion checks and the application's audit both found 8/8 supported essentials. One dispatch sentence assigned a passive delivery outcome to the candidate. The release candidate rejects that wording, shows a labelled fallback if rejection leaves a strong essential out, and accepts a source-faithful edit in offline replay. The captured Civil Service semantic response explicitly returned an empty match list for unsupported formal appeals. The validator made no rejections in that batch, and deterministic analysis retained the gap. Any further charged verification requires fresh approval. [Live scorecard and regression details](ENGINEERING_LOG.md#2026-12-02--assignment-001-phase-7)
+
+
+### Phase 8 disposition
+
+A single approved Terra writer pass evaluated the original dispatch case and five synthetic attribution controls. All six drafts were accepted and manually checked for factual grounding, with zero unsupported claims and no fallback. The pass cost an estimated $0.010516. A location-first briefing caused a live audit false negative. The final scoped audit fix now credits all seven essentials when replaying the exact same captured outputs offline. Feature scope is frozen, and further API requests require explicit approval. [Attribution results](ENGINEERING_LOG.md#2026-12-02--assignment-001-phase-8)

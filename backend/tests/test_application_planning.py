@@ -312,3 +312,38 @@ def test_passive_delivery_needs_cited_candidate_ownership(prose, action, allowed
         "supporting_facts": [{"evidence_id": card.id, "field": "actions", "text": action}],
     }
     assert (validate_ai_paragraph(paragraph, {card.id: card}, 1) is not None) is allowed
+
+
+@pytest.mark.parametrize(("source", "outcome", "prose", "allowed"), [
+    ("I completed the list.", "The list was delivered.", "I completed the list, personally delivering it.", False),
+    ("I completed the list.", "The list was delivered.", "I completed the list before directly handing it over.", False),
+    ("I completed the list.", "The list was delivered.", "I completed the list. It was delivered by me.", False),
+    ("I completed the list.", "The list was delivered.", "I completed the list. It reached the receiving desk.", True),
+    ("I completed the pack.", "The compliance team submitted the pack.", "I completed the pack and later submitted it.", False),
+    ("I completed the pack.", "The compliance team submitted the pack.",
+     "I completed the pack. I took responsibility for submitting it.", False),
+    ("I completed the pack.", "The compliance team submitted the pack.",
+     "I completed the pack, and the compliance team submitted it.", True),
+    ("I completed the pack and personally submitted it.", "The pack was submitted before noon.",
+     "I completed the pack, subsequently submitting it before noon.", True),
+    ("I completed the pack and submitted it.", "The pack was submitted before noon.",
+     "The pack was submitted by me before noon.", True),
+    ("I completed the pack and did not submit it.", "The pack was submitted before noon.",
+     "I completed the pack, personally submitting it before noon.", False),
+    ("I watched the coordinator submit the pack.", "The pack was submitted by the coordinator.",
+     "I observed the coordinator. I subsequently submitted the pack.", False),
+    ("I reviewed the records.", "The team dispatched the updated briefing.",
+     "I reviewed the records. The team sent the updated briefing.", True),
+    ("I reviewed the records.", "The team dispatched the updated briefing.",
+     "I reviewed the records and personally forwarded the briefing.", False),
+])
+def test_handoff_attribution_preserves_actor_through_paraphrases(source, outcome, prose, allowed):
+    card = ApplicationEvidence(id="handoff", actions=[source], outcome=outcome)
+    paragraph = {
+        "text": prose, "requirement_indices": [0], "evidence_ids": [card.id],
+        "supporting_facts": [
+            {"evidence_id": card.id, "field": "actions", "text": source},
+            {"evidence_id": card.id, "field": "outcome", "text": outcome},
+        ],
+    }
+    assert (validate_ai_paragraph(paragraph, {card.id: card}, 1) is not None) is allowed

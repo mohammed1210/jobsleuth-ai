@@ -279,3 +279,29 @@ The isolated-staging switch now prevents optional CV and evidence imports, AI fi
 Local checks passed **424 backend tests**, **50 frontend smoke tests**, **three Chromium journeys**, frontend build, and fresh disposable Postgres bootstrap and RLS. The earlier six-draft audit retains **18/18** supported criteria. Offline coverage remains **30/30** across the original and held-out multi-essential sets and **50/50** in the 100-pairing benchmark. The account-switching and cross-account denial regressions still pass.
 
 The Railway workspace and Vercel team can be used as containers for approved isolated staging. No deployable isolated JobSleuth resources were verified. The linked Supabase Free organisation has both active project slots occupied. Railway included-usage headroom and Vercel plan/usage headroom require the owner’s billing view. [Read-only inventory and quota assessment](APPLICATION_STAGING_PLAN.md#phase-7-read-only-inventory-and-quota-assessment)
+
+## 2026-12-02 · Assignment 001 Phase 8
+
+### Attribution review and live evidence
+
+Both CI workflows passed on `2ddfb21`. The independent review found that a modifier such as “personally” before a delivery participle bypassed the guard. The fix recognises the first-person handoff across coordinated clauses, common modifiers and bounded paraphrases. It verifies the candidate's cited action before upgrading an unnamed or team-owned handoff. The existing manager-approval, negation, and action-ownership safeguards remain in place. The offline preflight included the captured Phase 7 reply, a modifier-injection replay, negative controls and a six-case writer rehearsal.
+
+Used the existing writer evaluator with GPT‑6.1 Terra, the protected evaluation credential and one request per synthetic case. All **six requests completed** and produced useful accepted AI drafts. There were **zero labelled fallbacks, zero no-draft results and zero unsupported material claims** on manual review. The original dispatch result kept the delivery passive. Team, unnamed, and manager-owned outcomes kept their recorded actors. The positive control retained the candidate's personal submission as the last action in a coordinated sequence. [Terra Standard rates](https://developers.openai.com/api/docs/models/gpt-6.1-terra)
+
+| Scenario | Actor verification | Prose / observed audit / corrected replay | Words / cap | Provider latency | Input / output tokens | Estimated USD |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Original dispatch | Candidate completed the checklist. Delivery remained passive. | 2/2 · 1/2 · 2/2 | 64/160 | 5.760s | 1,440 / 227 | $0.002575 |
+| Compliance team submission | Candidate completed the pack. The compliance team submitted it. | 1/1 · 1/1 · 1/1 | 27/140 | 3.111s | 1,063 / 104 | $0.001583 |
+| Archive forwarding | Candidate checked records and corrected duplicates. The forwarding actor stayed unnamed. | 1/1 · 1/1 · 1/1 | 29/140 | 3.332s | 1,059 / 104 | $0.001579 |
+| Procurement manager approval | Candidate reviewed and recommended. The manager approved. | 1/1 · 1/1 · 1/1 | 26/140 | 2.880s | 1,060 / 102 | $0.001570 |
+| Personal submission control | Candidate sequenced, completed and personally submitted the report. | 1/1 · 1/1 · 1/1 | 29/140 | 3.084s | 1,075 / 107 | $0.001610 |
+| Operations team dispatch | Candidate reviewed and briefed. The operations team dispatched the revised briefing. | 1/1 · 1/1 · 1/1 | 29/140 | 2.464s | 1,064 / 107 | $0.001599 |
+| **Total** | **6 accepted drafts, 0 unsupported material claims** | **7/7 · 6/7 · 7/7** | **6/6 in cap** | **3.098s median** | **6,761 / 751** | **$0.010516** |
+
+The six unsupported criteria remained gaps and all 24 cited facts matched their source cards. One engineering reviewer rated professional writing 4/5 across the cases. The prose was specific, clear and concise given the small evidence sets. The original dispatch draft connected all three examples. The single-card drafts are brief and remain useful as evidence paragraphs. This was an engineering review of the targeted run. The independent writing review is a separate gate. Input and output counts are provider-reported. No cache hits or reasoning tokens were reported. The local reservation of $0.167795 charged estimated input at the higher 12-hour cache-write rate and stayed within the $0.25 approval. SDK retries were disabled. No second live round was made.
+
+### Final audit correction and feature freeze
+
+The original dispatch response began its briefing paragraph “At a separate depot, I briefed dispatch supervisors …”. All three examples were grounded and substantively visible. The independent-card audit missed the second part of the compound because its first-person proof required the action to open the sentence. The scoped audit fix recognises a bounded location phrase before an explicit first-person action in distributed prose. Observer, different-actor, negated and hypothetical controls remain unaudited. Unchanged Phase 8 responses now replay to **seven of seven audits**. The raw live audit result remains **six of seven**.
+
+Final local verification passed **447 backend tests**, **50 frontend smoke tests**, **three Chromium journeys**, the frontend build and a disposable Postgres bootstrap/RLS/security run. The Postgres probe now waits for the final TCP listener, avoiding the image's short-lived initialization socket. Previous **18/18**, **30/30** and **50/50** offline benchmarks remain intact, including the Phase 7 replay. The live factual grounding gate passed. Application Engine V2 feature scope is frozen. Hold the five-user pilot for final review of this patch, independent writing sign-off, and smoke checks on verified isolated hosting. [Release checklist](APPLICATION_RELEASE_READINESS.md)

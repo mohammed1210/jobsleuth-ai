@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from lib.evidence_language import affirmative_action_clauses, claimed_authority_verbs, owned_authority_verbs
+from lib.evidence_language import claimed_authority_verbs, owned_authority_verbs
 
 _ALLOWED_FIELDS = {
     "title",
@@ -31,15 +31,38 @@ _AUTHORITY_VERBS = (
     ("own", "owned"),
 )
 
-# The observed failure was a change from a passive deadline result to
-# personal delivery. A completed checklist does not establish its sender.
-_DELIVERY_VERBS = {"delivered", "submitted", "sent"}
-_DELIVERY_RESULT = re.compile(r"\b(?:was|were|been)\s+(?:\w+ly\s+)?(delivered|submitted|sent)\b", re.I)
-_DELIVERY_PARTICIPLES = {"delivering": "delivered", "submitting": "submitted", "sending": "sent"}
-_OWNED_DELIVERY_PARTICIPLE = re.compile(
-    r"\bI\s+(?:completed|finished|prepared|compiled|sequenced|prioriti[sz]ed|checked)\b[^.!?;,]*,\s*"
-    r"(?:then\s+)?(delivering|submitting|sending)\b", re.I,
+# Normalise handoff wording for attribution checks only. The prose and
+# citations remain untouched.
+_HANDOFF_PARTICIPLES = {
+    "delivering": "delivered", "submitting": "submitted", "sending": "sent",
+    "forwarding": "forwarded", "dispatching": "dispatched",
+}
+_HANDOFF_VERBS = set(_HANDOFF_PARTICIPLES.values())
+_HANDOFF_WORD = re.compile(r"\b(?:delivered|submitted|sent|forwarded|dispatched)\b", re.I)
+_HANDING_OVER = re.compile(r"\bhand(ed|ing)\s+(?:(?:it|them)\s+)?over\b", re.I)
+_MODIFIERS = r"(?:(?:then|later|also|[a-z]+ly)\s+){0,4}"
+_PARTICIPIAL_HANDOFF = re.compile(
+    rf"(?:,\s*|\s+(?:before|by)\s+){_MODIFIERS}({'|'.join(_HANDOFF_PARTICIPLES)})\b", re.I,
 )
+_HANDOFF_MODIFIERS = re.compile(
+    rf"\b{_MODIFIERS}(?=(?:{'|'.join(sorted(_HANDOFF_VERBS))})\b)", re.I,
+)
+_PASSIVE_FIRST_PERSON_HANDOFF = re.compile(
+    rf"\b(?:was|were|been)\s+{_MODIFIERS}({'|'.join(sorted(_HANDOFF_VERBS))})\b\s+{_MODIFIERS}by me\b",
+    re.I,
+)
+
+_PERSONAL_HANDOFF_RESPONSIBILITY = re.compile(
+    rf"\bI\s+{_MODIFIERS}(?:was responsible for|took responsibility for|took ownership of)\s+"
+    rf"({'|'.join(_HANDOFF_PARTICIPLES)})\b",
+    re.I,
+)
+
+
+def _normalise_handoff(text: str) -> str:
+    text = _HANDING_OVER.sub(lambda match: "delivered" if match[1].casefold() == "ed" else "delivering", text)
+    text = _PARTICIPIAL_HANDOFF.sub(lambda match: ", " + _HANDOFF_PARTICIPLES[match[1].casefold()], text)
+    return _HANDOFF_MODIFIERS.sub("", text)
 
 
 def field_values(card: Any, field: str) -> list[str]:
@@ -153,34 +176,29 @@ def _authority_claims_supported(paragraph: str, facts: list[dict[str, str]]) -> 
     )
 
 
-def _passive_delivery_actor_preserved(
+def _handoff_actor_preserved(
     paragraph: str, facts: list[dict[str, str]], evidence_ids: list[str], cards_by_id: dict[str, Any],
 ) -> bool:
-    claimed = claimed_authority_verbs(paragraph, _DELIVERY_VERBS)
-    claimed.update(
-        _DELIVERY_PARTICIPLES[match[1].casefold()]
-        for clause in affirmative_action_clauses(paragraph)
-        for match in _OWNED_DELIVERY_PARTICIPLE.finditer(clause)
+    prose = _PERSONAL_HANDOFF_RESPONSIBILITY.sub(
+        lambda match: "I " + _HANDOFF_PARTICIPLES[match[1].casefold()], _normalise_handoff(paragraph),
     )
+    claimed = claimed_authority_verbs(prose, _HANDOFF_VERBS)
+    claimed.update(match[1].casefold() for match in _PASSIVE_FIRST_PERSON_HANDOFF.finditer(prose))
     if not claimed:
         return True
 
     for evidence_id in evidence_ids:
-        # Check the recorded outcome even if the model omitted its reference.
-        passive = {
-            match[1].casefold()
-            for outcome in field_values(cards_by_id[evidence_id], "outcome")
-            for match in _DELIVERY_RESULT.finditer(outcome)
-        }
-        if claimed.isdisjoint(passive):
+        # Check the card's outcome even when the model omitted its reference.
+        outcomes = [_normalise_handoff(text) for text in field_values(cards_by_id[evidence_id], "outcome")]
+        if not any(_HANDOFF_WORD.search(text) for text in outcomes):
             continue
         owned = set()
         for fact in facts:
             if fact["evidence_id"] == evidence_id and fact["field"] in {"actions", "authority_context", "outcome"}:
-                owned.update(owned_authority_verbs(
-                    fact["text"], _DELIVERY_VERBS, allow_fragments=fact["field"] == "actions",
-                ))
-        if (claimed & passive) - owned:
+                source = _normalise_handoff(fact["text"])
+                owned.update(owned_authority_verbs(source, _HANDOFF_VERBS, allow_fragments=fact["field"] == "actions"))
+                owned.update(match[1].casefold() for match in _PASSIVE_FIRST_PERSON_HANDOFF.finditer(source))
+        if claimed - owned:
             return False
     return True
 
@@ -241,7 +259,7 @@ def validate_ai_paragraph_detailed(
         return None, "unsupported_number"
     if not _authority_claims_supported(text, facts):
         return None, "authority_upgrade"
-    if not _passive_delivery_actor_preserved(text, facts, evidence_ids, cards_by_id):
+    if not _handoff_actor_preserved(text, facts, evidence_ids, cards_by_id):
         return None, "delivery_actor_upgrade"
 
     return {

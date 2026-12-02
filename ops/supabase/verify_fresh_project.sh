@@ -5,10 +5,13 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 db="$(docker run --rm -d -e POSTGRES_HOST_AUTH_METHOD=trust postgres:16)"
 trap 'docker stop "$db" >/dev/null 2>&1 || true' EXIT
+# The image uses a temporary Unix-socket server during initialization.
+# Wait for the final server listening on TCP before running the bootstrap.
 for _ in $(seq 1 40); do
-  if docker exec "$db" pg_isready -U postgres >/dev/null 2>&1; then break; fi
+  if docker exec "$db" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; then break; fi
   sleep 1
 done
+docker exec "$db" pg_isready -h 127.0.0.1 -U postgres >/dev/null
 sql() { docker exec -i "$db" psql -X -v ON_ERROR_STOP=1 -U postgres "$@"; }
 sql <<'SETUP'
 create role anon;

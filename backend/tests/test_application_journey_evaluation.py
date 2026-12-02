@@ -233,6 +233,14 @@ def test_phase7_provider_capture_replays_empty_match_and_blocks_delivery_actor_u
     assert "delivering it" not in private["draft"]
     assert private["supported_audited"] == 2
 
+    modified = deepcopy(captured["private-sector"]["writing"])
+    modified["paragraphs"][-1]["text"] = modified["paragraphs"][-1]["text"].replace("delivering", "personally delivering")
+    budget = Budget(Decimal(".50"), max_calls=3)
+    variant = replay(journey.SCENARIOS["private-sector"], modified)
+    assert variant["generation_status"] == "fallback" and variant["supported_audited"] == 2
+    assert variant["draft_fallback_reason"] == "semantic_delivery_actor_upgrade"
+    assert "personally delivering" not in variant["draft"]
+
     corrected = deepcopy(captured["private-sector"]["writing"])
     corrected["paragraphs"][-1]["text"] = (
         "I sequenced work orders and completed a shift dispatch checklist. "

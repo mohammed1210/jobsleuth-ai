@@ -75,6 +75,14 @@ _PRIORITY_ACTION = re.compile(
     r"gave (urgent (?:tasks|cases|requests|work)) priority)\b", re.I,
 )
 
+# A location can lead a sentence without changing the subject of the action.
+# Keep the opening bounded to ordinary place phrases in distributed prose.
+_LOCATIVE_ACTION_PREFIX = re.compile(
+    r"^(?:at|in)\s+(?:a|an|the|another|our|my)\s+(?:[a-z-]+\s+){0,2}"
+    r"(?:depot|site|office|station|venue|branch|warehouse|facility|workshop|store|school|laboratory|clinic)\s*,\s*(?=I\s+)",
+    re.I,
+)
+
 
 def _owned_priorities(clauses: list[str]) -> set[str]:
     return {(match[1] or match[2]).casefold() for clause in clauses if (match := _PRIORITY_ACTION.match(clause))}
@@ -137,7 +145,10 @@ def coverage(
                 if written and card_id in allowed_ids:
                     by_card.setdefault(card_id, []).append(source)
                     if is_separate and card_id in paragraph["evidence_ids"]:
-                        visible_fact = SourceFact(card_id, source.field, written) if source.field in ACTION_FIELDS else source
+                        visible_fact = source
+                        if source.field in ACTION_FIELDS:
+                            action = _LOCATIVE_ACTION_PREFIX.sub("", written, count=1)
+                            visible_fact = SourceFact(card_id, source.field, action)
                         separate_episodes.setdefault(index, {}).setdefault(card_id, []).append(visible_fact)
 
     result: list[dict[str, Any]] = []
