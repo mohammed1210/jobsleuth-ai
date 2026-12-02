@@ -235,3 +235,47 @@ The prior six-draft writer replay still audits **18/18** supported criteria with
 The final local checks passed 417 backend tests, 50 frontend smoke tests, three Chromium journeys, the frontend build and disposable Postgres bootstrap/RLS. The hosted smoke is prepared and verified offline. It exercises the same backend routes with fake hosting and Auth responses. Hosted staging remains pending. The Railway, Vercel and Supabase inventory found no verified isolated deployment pair to reuse. The isolated configuration uses a dedicated preview, a separate disposable database and Auth project, exact CORS, and no model or payment credentials for smoke. [Staging, costs and smoke](APPLICATION_STAGING_PLAN.md)
 
 The downloadable DOCX packet has the six original anonymised texts and evidence with fresh IDs. The answer key and previous ratings remain separate. The second reviewer has yet to score it. Keep external enrolment on hold pending fresh live approval and a full successful pass, independent review, and hosted isolation checks.
+
+## 2026-12-02 · Assignment 001 Phase 7
+
+### Corrected live journey
+
+Verified `f077a12f68feed1c60298073dae94ef0c27e2eac` against PR #126. Both CI workflows passed on that revision, and there were no open independent review threads. The 102-check offline preflight replayed the captured Phase 6 extraction outputs and confirmed three writer paths, unmet and unconfirmed teaching credential stops, both compound criteria, and 8/8 supported essentials audited. The subsequent approved pass used the protected evaluation key, the existing runner, synthetic records, Standard billing and zero SDK retries.
+
+| Stage | Observed result |
+| --- | --- |
+| Vacancy extraction | Four live calls. Five of five mandatory source lines and 11/11 authored essentials in reconciled output, including both compounds. Terra split the two compounds again. Source-grounded reconciliation recovered both. |
+| Eligibility | Authored lines bound all test answers despite shorter model labels. Three eligible rows proceeded. The unmet teaching qualification returned `SKIP` and dispatched zero writer requests. An unconfirmed teaching qualification also stopped in the offline control. |
+| Retrieval | The real Evidence Bank route returned all 13 expected owner-scoped synthetic cards from the fixture store in 5–6 ms. Foreign-owner and profile-only decoys were excluded. |
+| Semantic and deterministic matching | Three live matching responses. Four validated partial candidates supported the two compounds and one correctly marked equipment observation as missing. The Civil Service response contained an empty `matches` array specifically for the unsupported formal-appeals criterion. The validator rejected no rows. Deterministic rankings supplied the three already-strong Civil Service examples and preserved the appeal gap. Education needed no semantic call. |
+| Distributed planning | Administration and private-sector examples used both expected cards in separate paragraphs. The negated observer cards supplied no positive proof. |
+| Writing | Three successful Responses calls and three applications accepted by the evaluated revision. No deterministic excerpts. The teaching scenario produced no draft. |
+| Final coverage and grounding | All eight expected essentials were substantively visible and the application credited all eight. Both unsupported essentials remained gaps. All 30 cited source facts were present in their cards. The prose review found one unsupported delivery-actor claim, so the first-pass factual acceptance gate did not pass. |
+
+| Scenario | Final decision and output | Substantive / audited essentials | Words / cap | Writing / relevance / completeness out of 5 |
+| --- | --- | ---: | ---: | ---: |
+| Administration | APPLY, accepted AI | 3/3 · 3/3 | 109/200 | 4 / 5 / 4 |
+| Civil Service | CONSIDER, accepted AI | 3/3 · 3/3 | 88/250 | 4 / 5 / 4 |
+| Education | SKIP, no draft | No draft expected | — | — |
+| Private sector | CONSIDER, accepted AI before the actor fix | 2/2 · 2/2 | 60/160 | 4 / 5 / 4 |
+
+One engineering reviewer checked style and actual prose against the source cards. The administration statement links four concise examples to the role and could use a stronger through-line. The Civil Service draft offers concrete reasoning and keeps the recommendation separate from the duty officer's decision. It is short for its cap. The dispatch statement is specific and concise. Its final clause “delivering it before its midday deadline” credits the candidate with a delivery that the passive source outcome leaves unnamed. No other unsupported material claims were identified in these three outputs. The rating is separate from the independent writing packet review.
+
+| Provider stage | Attempted / completed | Provider latency by scenario order | Median | Input / output tokens | Estimated cost |
+| --- | ---: | --- | ---: | ---: | ---: |
+| Extraction | 4 / 4 | 8.300s, 6.586s, 4.734s, 7.562s | 7.074s | 1,446 / 1,099 | $0.006941 |
+| Semantic matching | 3 / 3 | 5.820s, 2.494s, —, 10.484s | 5.820s | 2,496 / 616 | $0.005576 |
+| Writing | 3 / 3 | 4.560s, 4.288s, —, 3.307s | 4.288s | 4,452 / 793 | $0.008417 |
+| Total | 10 / 10 | — | — | 8,394 / 2,508 | **$0.020934** |
+
+The output count includes 374 reasoning tokens. No cached input tokens, retries or paid error responses were observed. The runner reserved $0.142373 locally. The pass remained below 11 requests and $0.50. Cost uses published Standard rates and provider-reported tokens. [Terra model and rates](https://developers.openai.com/api/docs/models/gpt-6.1-terra)
+
+### Release-candidate corrections and verification
+
+The writer now preserves the actor of a recorded outcome. It checks candidate delivery verbs and observed first-person participial forms against personally attributed facts when the recorded outcome is passive. The captured dispatch reply now sends the affected application to the explicitly labelled evidence fallback if the rejection would leave a strong essential out. A synthetic edit restoring the recorded passive wording passes the same offline replay and audits both dispatch essentials. The captured administration and Civil Service drafts still pass. The corrected replay retains 8/8 supported essentials, with the actual capture distinguished from the corrected fixture and fallback. No second live round was made.
+
+The isolated-staging switch now prevents optional CV and evidence imports, AI fit and resume tools from sending provider requests, even with a key present. Their existing deterministic behaviour remains available for controlled offline checks. The pilot uses the pasted vacancy and manually seeded Evidence Bank flow. The release checklist maps every OpenAI call site, retired model and replacement candidate. [Model inventory and release gates](APPLICATION_RELEASE_READINESS.md)
+
+Local checks passed **424 backend tests**, **50 frontend smoke tests**, **three Chromium journeys**, frontend build, and fresh disposable Postgres bootstrap and RLS. The earlier six-draft audit retains **18/18** supported criteria. Offline coverage remains **30/30** across the original and held-out multi-essential sets and **50/50** in the 100-pairing benchmark. The account-switching and cross-account denial regressions still pass.
+
+The Railway workspace and Vercel team can be used as containers for approved isolated staging. No deployable isolated JobSleuth resources were verified. The linked Supabase Free organisation has both active project slots occupied. Railway included-usage headroom and Vercel plan/usage headroom require the owner’s billing view. [Read-only inventory and quota assessment](APPLICATION_STAGING_PLAN.md#phase-7-read-only-inventory-and-quota-assessment)

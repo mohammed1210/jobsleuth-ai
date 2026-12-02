@@ -123,3 +123,21 @@ def test_hosted_smoke_contract_uses_expected_accounts_and_runs_provider_free(mon
                     smoke(client, backend, frontend, supabase)
     finally:
         importlib.reload(main)
+
+
+@pytest.mark.asyncio
+async def test_isolated_staging_never_sends_optional_routes_to_openai(monkeypatch):
+    from unittest.mock import Mock
+
+    from routes import ai_scoring, candidate_profile, evidence_bank, resume_tools
+
+    openai_client = Mock(side_effect=AssertionError("Optional staging route must not create a provider client"))
+    monkeypatch.setattr("openai.OpenAI", openai_client)
+    monkeypatch.setattr(settings, "ISOLATED_STAGING", True)
+    monkeypatch.setattr(settings, "OPENAI_API_KEY", "synthetic-test-key")
+    assert candidate_profile._openai_profile("Synthetic CV") is None
+    assert evidence_bank._openai_evidence_import("Synthetic evidence", "fixture.txt") is None
+    assert (await ai_scoring.ai_score(ai_scoring.AIScoreRequest(job={})))["provider"] == "fallback"
+    assert (await resume_tools.improve_resume(resume_tools.ResumeImproveRequest(resume_text="Fixture")))["provider"] == "fallback"
+    assert (await resume_tools.cover_letter(resume_tools.CoverLetterRequest(resume_summary="Fixture", job={})))["provider"] == "fallback"
+    openai_client.assert_not_called()

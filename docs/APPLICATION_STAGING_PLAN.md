@@ -40,9 +40,11 @@ NEXT_PUBLIC_BACKEND_URL=https://jobsleuth-staging-<api-id>.up.railway.app
 NEXT_PUBLIC_SUPABASE_URL=https://<disposable-project-ref>.supabase.co
 NEXT_PUBLIC_SUPABASE_KEY=<same staging publishable or anon key>
 NEXT_PUBLIC_SITE_URL=https://jobsleuth-staging-<preview-id>.vercel.app
+NEXT_PUBLIC_FEATURE_AI_FIT=false
+NEXT_PUBLIC_FEATURE_RESUME_TOOLS=false
 ```
 
-These four values can be in the browser bundle. Leave Stripe public values unset. Store the Vercel automation bypass only as a secret in the smoke runner, scoped to the protected preview. Do not send the bypass header to Railway or Supabase. [Vercel automation bypass](https://vercel.com/docs/deployment-protection/methods-to-bypass-deployment-protection/protection-bypass-automation)
+These values can be in the browser bundle. Leave Stripe public values unset. Store the Vercel automation bypass only as a secret in the smoke runner, scoped to the protected preview. Do not send the bypass header to Railway or Supabase. [Vercel automation bypass](https://vercel.com/docs/deployment-protection/methods-to-bypass-deployment-protection/protection-bypass-automation)
 
 ### Synthetic identity and evidence seed
 
@@ -53,7 +55,7 @@ Create two confirmed test identities in the isolated Auth project through its ad
 | A | Staging smoke dispatch records | The depot was checking the handover log. | I reviewed dispatch records and identified a missing transfer. | The dispatch team reconciled the transfer before handover. |
 | B | Staging smoke pupil attendance | The attendance lead was preparing a term review. | I reviewed pupil attendance records and flagged unexplained entries. | The attendance lead followed up with families. |
 
-After a separate pilot approval, pre-create five distinct pilot identities with synthetic data only. Keep the two smoke identities out of enrolment. Disable public signup and keep payments inactive. The current pilot excludes optional provider-backed CV and evidence imports that still depend on the retiring model. [Release gates](APPLICATION_RELEASE_READINESS.md)
+After a separate pilot approval, pre-create five distinct pilot identities with synthetic data only. Keep the two smoke identities out of enrolment. Disable public signup and keep payments inactive. The current pilot excludes CV and evidence imports, AI fit and resume tools. Isolated staging suppresses their provider requests even when the core Apply adapter has a configured key. [Release gates](APPLICATION_RELEASE_READINESS.md)
 
 ## Hosted smoke and sign-off
 
@@ -84,3 +86,13 @@ For a new eligible Railway Hobby and Vercel Pro setup with an available Supabase
 2. Restore the known-good protected preview and Railway staging build as a pair. Set the exact preview origin and callback again. For provider-only trouble, remove the staging key and verify the labelled fallback or explicit no-draft path. Check model retirement dates before restoring any former model.
 3. Re-run the hosted smoke with provider and payment keys absent. Verify owner scope and draft recovery before reopening staging.
 4. When the authorised pilot ends, revoke test sessions and bypass access, rotate/revoke staging-only keys, and retire synthetic accounts and records. With approval for deletion, remove the disposable Supabase project and stale Vercel previews, and stop the Railway staging service. Confirm no resources remain billable and retain only aggregate validation results.
+
+## Phase 7 read-only inventory and quota assessment
+
+| Provider | Verified account state | Safe reuse and owner action |
+| --- | --- | --- |
+| Railway | The workspace `mohammed1210's Projects` has four projects. `job-sleuth` has only a `production` environment and service `jobsleuth-ai`. `vivacious-embrace` is a production ingestion worker, `welcoming-manifestation` is a production Postgres service, and `propnexus-backend` is outside this product. The connected inventory exposes neither billing plan nor included-credit headroom. | Reuse the workspace only. The owner should confirm one available service/environment slot and at least **$1.05 plus egress** in unused included resources for an illustrative seven-day staging window. Approve a clean staging environment/service created with synthetic-only variables. Avoid copying a production environment or switching an existing service. |
+| Vercel | The `mohammed-abbas-projects-8ab7e126` team has one matching project, `jobsleuth-ai`, with Preview Deployment Protection enabled. It has no custom environments and reports a custom-environment allowance of zero. Team metadata omitted the plan. Billing-charge lookup returned `costs_not_found`, which leaves spend and usage headroom unverified. | Reuse the team and ordinary protected Preview capability, subject to plan entitlement, using a separate `jobsleuth-staging` project with its own preview variables. The owner should confirm commercial-use eligibility, project/build headroom, automation bypass and no additional paid seat. Standard Preview does not require a custom-environment slot. |
+| Supabase | The linked organisation is **Free** with **2/2 active project slots** occupied by `jobsleuth-ai` and `Propnexus`. Both are healthy and outside staging. The owner/administrator limit applies across Free organisations. | No database or Auth project is available to reuse. The owner can identify an already-authorised disposable project, free a slot by retiring an unrelated project after separate approval, or approve a separate paid staging project. Do not pause or reuse either active database. |
+
+**Incremental cost remains conditional.** An existing Railway/Vercel subscription can cover their staging components if the owner confirms quota headroom. Hosted staging at $0 is currently blocked by the Supabase slot limit and unverified hosting allowances. A paid disposable Supabase project can add about **$10/month** on an existing eligible Pro organisation with exhausted compute credits, or **$25/month** for a separate Pro organisation. No eligible Pro Supabase organisation was visible. The practical zero-cost path today is continuing local/disposable validation until an isolated Free slot is authorised. [Railway plan and usage pricing](https://docs.railway.com/pricing/plans) · [Vercel plan pricing](https://vercel.com/pricing) · [Supabase Free quotas](https://supabase.com/docs/guides/platform/billing-on-supabase)

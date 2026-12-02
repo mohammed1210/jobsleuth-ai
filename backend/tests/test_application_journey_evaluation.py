@@ -190,3 +190,56 @@ def test_eligibility_binding_rejects_different_sources_mismatched_labels_and_dup
     from backend.tests.synthetic_application_journeys import RIGHT_TO_WORK
 
     assert _eligibility_bindings(items, {RIGHT_TO_WORK: "yes"}) == {}
+
+
+def test_phase7_provider_capture_replays_empty_match_and_blocks_delivery_actor_upgrade(monkeypatch):
+    import json
+    from copy import deepcopy
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    from backend.scripts import evaluate_application_journey as journey
+
+    captured = json.loads((Path(__file__).parent / "fixtures" / "phase7_provider_replay.json").read_text())
+    model = Model("synthetic-replay", Decimal(1), Decimal(1))
+    cases = list(journey.SCENARIOS.values())
+
+    def replay(scenario, writer):
+        record = captured[scenario.name]
+        monkeypatch.setattr(journey, "mock_extraction", lambda *_args, **_kwargs: journey.chat_reply(record["extraction"]))
+        monkeypatch.setattr(journey, "mock_matching", lambda *_args, **_kwargs: journey.chat_reply(record["matching"]))
+        monkeypatch.setattr(journey, "mock_response", lambda **_kwargs: SimpleNamespace(
+            status="completed", output_text=json.dumps(writer),
+        ))
+        return journey.evaluate_journey(model, model, budget, scenario=scenario)
+
+    budget = Budget(Decimal(".50"), max_calls=journey.maximum_requests(cases))
+    rows = {case.name: replay(case, captured[case.name].get("writing")) for case in cases}
+    assert budget.calls == 10
+    assert all(row["eligibility_correct"] and not row["extraction_missing_essentials"]
+               and not row["extraction_extra_essentials"] and not row["unsupported_covered"] for row in rows.values())
+    assert rows["administration"]["generation_status"] == "mock_ai_success"
+    assert rows["administration"]["supported_audited"] == 3
+    civil = rows["civil-service"]
+    assert captured["civil-service"]["matching"]["assessments"][0]["matches"] == []
+    assert civil["analysis_provider"] == "structured-evidence-v2"
+    assert civil["generation_status"] == "mock_ai_success" and civil["supported_audited"] == 3
+    assert next(match for match in civil["matches"] if "formal appeals" in match["requirement"])["strength"] == "missing"
+    assert rows["education"]["generation_status"] == "eligibility_stop"
+    assert not rows["education"]["requests"]["writing"]
+    private = rows["private-sector"]
+    assert private["generation_status"] == "fallback"
+    assert private["draft_fallback_reason"] == "semantic_delivery_actor_upgrade"
+    assert "delivering it" not in private["draft"]
+    assert private["supported_audited"] == 2
+
+    corrected = deepcopy(captured["private-sector"]["writing"])
+    corrected["paragraphs"][-1]["text"] = (
+        "I sequenced work orders and completed a shift dispatch checklist. "
+        "The dispatch checklist was delivered before midday."
+    )
+    budget = Budget(Decimal(".50"), max_calls=3)
+    verified = replay(journey.SCENARIOS["private-sector"], corrected)
+    assert verified["generation_status"] == "mock_ai_success" and verified["supported_audited"] == 2
+    assert verified["word_limit_compliant"] and not verified["unsupported_covered"]
+    assert verified["grounded_source_facts"] == verified["total_source_facts"] == 9

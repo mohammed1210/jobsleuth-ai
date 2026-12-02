@@ -295,3 +295,20 @@ def test_negation_of_an_error_preserves_only_the_actual_admin_action(monkeypatch
         "evidence_cards": [card.model_dump()],
     }).json()
     assert (result["coverage"][0]["status"] == "covered") is supported
+
+
+@pytest.mark.parametrize(("prose", "action", "allowed"), [
+    ("I completed the checklist. It was delivered before midday.", "I completed the checklist.", True),
+    ("I completed the checklist, delivering it before midday.", "I completed the checklist.", False),
+    ("After checking the list I delivered it.", "I completed the checklist.", False),
+    ("I completed the checklist and delivered it before midday.", "I completed the checklist and delivered it.", True),
+    ("I completed the checklist and delivered it before midday.", "I completed the checklist and did not deliver it.", False),
+])
+def test_passive_delivery_needs_cited_candidate_ownership(prose, action, allowed):
+    card = ApplicationEvidence(id="dispatch", actions=[action], outcome="The checklist was delivered before midday.")
+    paragraph = {
+        "text": prose, "requirement_indices": [0], "evidence_ids": [card.id],
+        # The control omits the outcome citation. Omitting it cannot authorise an actor change.
+        "supporting_facts": [{"evidence_id": card.id, "field": "actions", "text": action}],
+    }
+    assert (validate_ai_paragraph(paragraph, {card.id: card}, 1) is not None) is allowed

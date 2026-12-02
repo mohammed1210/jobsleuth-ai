@@ -284,7 +284,9 @@ async def build_application(
 
     warnings: list[str] = []
     if fallback_used and paragraphs:
-        if fallback_reason in {"semantic_no_substantive_body", "semantic_insufficient_strong_coverage"}:
+        if fallback_reason in {
+            "semantic_no_substantive_body", "semantic_insufficient_strong_coverage", "semantic_delivery_actor_upgrade",
+        }:
             warnings.append("AI drafting did not produce a sufficiently complete evidence-backed body. The excerpt below uses available recorded evidence instead; this is a drafting limitation, not necessarily an evidence shortage.")
         warnings.append(
             "This fallback assembles recorded Evidence Bank facts rather than writing a role-tailored statement. "

@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from lib.evidence_language import claimed_authority_verbs, owned_authority_verbs
+from lib.evidence_language import affirmative_action_clauses, claimed_authority_verbs, owned_authority_verbs
 
 _ALLOWED_FIELDS = {
     "title",
@@ -29,6 +29,16 @@ _AUTHORITY_VERBS = (
     ("supervise", "supervised"),
     ("direct", "directed"),
     ("own", "owned"),
+)
+
+# The observed failure was a change from a passive deadline result to
+# personal delivery. A completed checklist does not establish its sender.
+_DELIVERY_VERBS = {"delivered", "submitted", "sent"}
+_DELIVERY_RESULT = re.compile(r"\b(?:was|were|been)\s+(?:\w+ly\s+)?(delivered|submitted|sent)\b", re.I)
+_DELIVERY_PARTICIPLES = {"delivering": "delivered", "submitting": "submitted", "sending": "sent"}
+_OWNED_DELIVERY_PARTICIPLE = re.compile(
+    r"\bI\s+(?:completed|finished|prepared|compiled|sequenced|prioriti[sz]ed|checked)\b[^.!?;,]*,\s*"
+    r"(?:then\s+)?(delivering|submitting|sending)\b", re.I,
 )
 
 
@@ -143,6 +153,38 @@ def _authority_claims_supported(paragraph: str, facts: list[dict[str, str]]) -> 
     )
 
 
+def _passive_delivery_actor_preserved(
+    paragraph: str, facts: list[dict[str, str]], evidence_ids: list[str], cards_by_id: dict[str, Any],
+) -> bool:
+    claimed = claimed_authority_verbs(paragraph, _DELIVERY_VERBS)
+    claimed.update(
+        _DELIVERY_PARTICIPLES[match[1].casefold()]
+        for clause in affirmative_action_clauses(paragraph)
+        for match in _OWNED_DELIVERY_PARTICIPLE.finditer(clause)
+    )
+    if not claimed:
+        return True
+
+    for evidence_id in evidence_ids:
+        # Check the recorded outcome even if the model omitted its reference.
+        passive = {
+            match[1].casefold()
+            for outcome in field_values(cards_by_id[evidence_id], "outcome")
+            for match in _DELIVERY_RESULT.finditer(outcome)
+        }
+        if claimed.isdisjoint(passive):
+            continue
+        owned = set()
+        for fact in facts:
+            if fact["evidence_id"] == evidence_id and fact["field"] in {"actions", "authority_context", "outcome"}:
+                owned.update(owned_authority_verbs(
+                    fact["text"], _DELIVERY_VERBS, allow_fragments=fact["field"] == "actions",
+                ))
+        if (claimed & passive) - owned:
+            return False
+    return True
+
+
 def validate_ai_paragraph_detailed(
     raw: Any,
     cards_by_id: dict[str, Any],
@@ -199,6 +241,8 @@ def validate_ai_paragraph_detailed(
         return None, "unsupported_number"
     if not _authority_claims_supported(text, facts):
         return None, "authority_upgrade"
+    if not _passive_delivery_actor_preserved(text, facts, evidence_ids, cards_by_id):
+        return None, "delivery_actor_upgrade"
 
     return {
         "text": text[:5000],
