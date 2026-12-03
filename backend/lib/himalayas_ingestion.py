@@ -7,11 +7,10 @@ from decimal import Decimal
 from math import isfinite
 from time import sleep
 from typing import Literal
-from urllib.parse import SplitResult, urlsplit
 
 import httpx
 
-from lib.vacancy_feed_http import get_feed_json
+from lib.vacancy_feed_http import get_feed_json, validate_https_url
 
 SOURCE = "himalayas"
 SOURCE_NAME = "Himalayas"
@@ -74,24 +73,8 @@ def _required_text(row: dict, field: str, maximum: int) -> str:
     return value.strip()
 
 
-def _https_url(value: object) -> SplitResult:
-    if not isinstance(value, str) or not value or len(value) > 4096:
-        raise ValueError("Invalid Himalayas URL")
-    if any(char.isspace() or ord(char) < 33 or ord(char) == 127 or char == "\\" for char in value):
-        raise ValueError("Invalid Himalayas URL")
-    parsed = urlsplit(value)
-    if (
-        parsed.scheme != "https"
-        or not parsed.hostname
-        or any(char in parsed.netloc for char in "@%")
-        or parsed.port not in (None, 443)
-    ):
-        raise ValueError("Invalid Himalayas URL")
-    return parsed
-
-
 def _job_path(guid: object) -> str:
-    parsed = _https_url(guid)
+    parsed = validate_https_url(guid)
     if parsed.netloc != "himalayas.app" or parsed.query or parsed.fragment or not JOB_PATH.fullmatch(parsed.path):
         raise ValueError("Invalid Himalayas job identifier")
     return parsed.path
@@ -134,7 +117,7 @@ def normalize(row: object) -> Vacancy:
     guid = row.get("guid")
     _job_path(guid)
     application_url = row.get("applicationLink")
-    _https_url(application_url)
+    validate_https_url(application_url)
     countries = row.get("locationRestrictions")
     if not isinstance(countries, list) or any(
         not isinstance(country, str) or not country.strip() or len(country) > 100 for country in countries

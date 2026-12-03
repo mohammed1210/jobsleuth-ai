@@ -42,31 +42,24 @@ NOT comprehensive public/civil service or UK-wide vacancies.
   `GB`, official DfE /jobs/{slug} URL, verified employer and location,
   explicit annual GBP salary when available, date posted/valid-through.
   Never invent publication times, salary bands, descriptions or AI scores.
-- `validThrough` is authoritative; an already-expired post is imported
-  as inactive immediately. A no-longer-listed post is only deactivated
-  after >72h of absence, with successful full-scan verification.
+- `validThrough` is authoritative. The pilot imports a post as inactive if it has already closed. The importer has no absence-based withdrawal path while the publisher uses an unstable offset scan.
 - Source identity tuple `(source=dfe_teaching_vacancies,
   source_board=england, external_id=slug)`, with unique upsert index from PR #98.
   No deletion of saved jobs or changes to user/application records.
 - No cron or production SQL migration is enabled in this PR.
 
-## Operator dry run and separately gated apply
+## Operator dry run and separately gated pilot
 
 ```sh
 cd backend
-python -m scripts.ingest_dfe             # strict full-scan dry run; expected to fail closed if pagination overlaps
-python -m scripts.ingest_dfe --pilot     # page-one-only preview, no writes
+python -m scripts.ingest_dfe             # strict full-scan diagnostic
+python -m scripts.ingest_dfe --pilot     # page-one-only preview
 ```
 
-Requires full paginated scan. Apply uses the NEW Supabase backend secret in
-the approved operator environment and only after review and tracked migration:
-
-```sh
-JOBSLEUTH_INGEST_ENABLED=true \
-JOBSLEUTH_DFE_INGEST_ENABLED=true \
-JOBSLEUTH_DFE_OGL_TERMS_ACK=true \
-python -m scripts.ingest_dfe --apply
-```
+Full-scan mode is read-only. The current candidate refuses full writes before
+contacting the source or initialising a database client. A complete count and
+unique IDs are useful diagnostics. They cannot prove that all pages belonged
+to the same snapshot.
 
 ### Bounded first-page pilot while pagination is unstable
 

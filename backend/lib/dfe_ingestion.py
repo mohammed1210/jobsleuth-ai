@@ -13,7 +13,7 @@ import os
 import re
 from html.parser import HTMLParser
 import time as sleeper
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timezone
 from zoneinfo import ZoneInfo
 from decimal import Decimal, InvalidOperation
 from urllib.parse import urlsplit, urlunsplit
@@ -33,7 +33,6 @@ SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,159}$", re.I)
 MAX_PAGES = 200
 MAX_PAGE_BYTES = 1_500_000
 MAX_TOTAL = 20_000
-GRACE_HOURS = 72
 # The Apply extraction endpoint accepts at most 30k characters including
 # publisher metadata, so keep a safe margin without the old 600-char clipping.
 MAX_DFE_DESCRIPTION_CHARS = 25_000
@@ -288,8 +287,8 @@ def fetch_pilot(client: httpx.Client, now: datetime) -> tuple[list[dict], int, i
     return list(by_id.values()), pages, expected
 
 
-def persist(storage, records: list[dict], now: datetime, *,
-            deactivate_missing: bool = True) -> dict:
+def persist(storage, records: list[dict]) -> dict:
+    """Upsert a bounded pilot. This feed cannot establish absent listings."""
     if not records:
         raise FeedError("Cannot apply an empty DfE feed")
     for offset in range(0, len(records), 100):
@@ -299,7 +298,7 @@ def persist(storage, records: list[dict], now: datetime, *,
         ).execute()
         if result.data is None:
             raise FeedError("DfE job upsert did not confirm persistence")
-    # Verify all expected source IDs before inactivating missing old postings.
+    # Verify all returned source IDs before reporting a successful import.
     for offset in range(0, len(records), 100):
         ids = [r["external_id"] for r in records[offset:offset + 100]]
         result = (storage.table("jobs").select("external_id")
@@ -307,15 +306,7 @@ def persist(storage, records: list[dict], now: datetime, *,
                   .in_("external_id", ids).execute())
         if {r["external_id"] for r in (result.data or [])} != set(ids):
             raise FeedError("DfE import verification failed; no expiry")
-    # A partial page is never evidence that another vacancy disappeared.
-    # Source-advertised expires_at is separately enforced by live_jobs.
-    if not deactivate_missing:
-        return {"upserted": len(records), "deactivated": 0}
-    cutoff = (now - timedelta(hours=GRACE_HOURS)).isoformat()
-    old = (storage.table("jobs").update({"is_active": False})
-           .eq("source", SOURCE).eq("source_board", BOARD)
-           .eq("is_active", True).lt("last_seen_at", cutoff).execute())
-    return {"upserted": len(records), "deactivated": len(old.data or [])}
+    return {"upserted": len(records), "deactivated": 0}
 
 
 def run(*, client: httpx.Client, apply: bool, storage=None,
@@ -326,7 +317,9 @@ def run(*, client: httpx.Client, apply: bool, storage=None,
         raise FeedError("DfE API reuse terms must be reviewed/acknowledged")
     if apply and os.environ.get("JOBSLEUTH_DFE_INGEST_ENABLED") != "true":
         raise FeedError("DfE feed is disabled")
-    if apply and pilot and os.environ.get("JOBSLEUTH_DFE_PILOT_ENABLED") != "true":
+    if apply and not pilot:
+        raise FeedError("DfE full-feed writes require a verified stable snapshot")
+    if apply and os.environ.get("JOBSLEUTH_DFE_PILOT_ENABLED") != "true":
         raise FeedError("One-page pilot import requires a separate explicit gate")
     if apply and storage is None:
         raise FeedError("Backend-only database connection required")
@@ -340,5 +333,5 @@ def run(*, client: httpx.Client, apply: bool, storage=None,
         jobs = fetch_all(client, at)
         result = {"source": SOURCE, "records": len(jobs), "applied": apply}
     if apply:
-        result.update(persist(storage, jobs, at, deactivate_missing=not pilot))
+        result.update(persist(storage, jobs))
     return result
