@@ -12,22 +12,40 @@ _ABSENT_ERRORS = re.compile(
     r"(?:errors?|mistakes?|discrepancies)(?=\s*(?:[,;]|$)|\s+and\b)",
     re.I,
 )
-_FIRST_PERSON_ACTION = re.compile(r"\bI\s+(?:(?:then|later|also|[a-z]+ly)\s+){0,4}([a-z]+)\b", re.I)
-_NEW_FIRST_PERSON_CLAUSE = re.compile(r"(?:,\s*|\s+)(?:and|but|whereas)\s+(?=I\s+)", re.I)
-# A comma-delimited "which" modifier about an object can carry its own
-# negation. Leave modifiers mentioning an explicit candidate unchanged.
-_WHICH_QUALIFIER = re.compile(r",\s*which\b[^,]+", re.I)
-_CANDIDATE_SUBJECT = re.compile(r"\bI\b", re.I)
-# This bounded outcome modifier describes the limit, not the candidate's action.
-_WITHOUT_EXCEEDING_QUALIFIER = re.compile(
-    r"\s+without\s+exceeding\b[^,]*?(?=,|$|\s+(?:and|but|whereas|or)\b)",
+_BOUNDARY = re.compile(r"[.!?;\n]+")
+_CONDITION = r"(?:if|unless|provided that|as long as|in case|whether)"
+_ADJUNCT = r"(?:because|since|as|though|although|even though|when|while|before|after|until|once|which|despite|without)"
+_CLAUSE_JOIN = re.compile(
+    rf"\s*(,?\s*\b{_CONDITION}\b|,?\s*\b{_ADJUNCT}\b|,?\s*\b(?:and|but|or|nor|whereas|yet)\b|,)\s*",
     re.I,
 )
-_BOUNDARY = re.compile(r"[.!?;\n]+")
-_COORDINATOR = re.compile(r",\s*(?:and\s+)?|\s+and\s+", re.I)
-_HEAD = re.compile(r"^(?:(i)\s+)?(?:(?:then|personally|directly)\s+)*([a-z]+)(?:\s+(.*))?$", re.I)
+_CONDITIONAL_JOIN = re.compile(_CONDITION, re.I)
+_ADJUNCT_JOIN = re.compile(_ADJUNCT, re.I)
+_FIRST_PERSON = re.compile(r"\bI(?:\s+|$)", re.I)
+_INTRO = re.compile(r"^(?:at|during|for|in|on|throughout|with)\b", re.I)
+_CONTRAST = {"but", "whereas", "yet"}
+_MODAL = re.compile(r"^(?:can|could|may|might|must|shall|should|will|would)(?:n't)?\b", re.I)
+_NEGATED_OBJECT = re.compile(r"^(?:no|neither|nor)\b", re.I)
+_MODIFIER = r"(?:then|later|also|still|already|ever|just|myself|[a-z]+ly)"
+_POLARITY = r"(?:not(?!\s+only\b)|never|no longer)"
+_PREDICATE = re.compile(
+    rf"(?:(?:{_MODIFIER}|not only|{_POLARITY})\s+)*"
+    rf"(?:(?P<aux>do(?:es)?|did|ha(?:ve|s|d))(?:\s+|n't\s+))?"
+    rf"(?:(?:{_MODIFIER}|{_POLARITY})\s+)*"
+    r"(?P<verb>[a-z]+)\b(?:\s+(?P<object>.*))?$",
+    re.I,
+)
+_PREDICATE_NEGATION = re.compile(rf"\b{_POLARITY}\b|n't\b", re.I)
+_NEW_ACTION = re.compile(r"^(?:then|later|subsequently|afterwards)\b")
+_FINITE_WORD = re.compile(r"\b[a-z]+(?:ed|n't)\b")
+_OTHER_SUBJECT = re.compile(r"^(?:the|this|that|my|our|it|he|she|we|they|you)\b")
+_PASSIVE_BY_ME = re.compile(
+    rf".+?\s+(?P<prior_negation>{_POLARITY}\s+)?(?:was|were|is|are)(?P<contracted>n't)?\s+"
+    rf"(?P<predicate>(?:(?:{_MODIFIER}|{_POLARITY})\s+)*[a-z]+)\s+by me$",
+)
+_OPENING_PARTICIPLE = re.compile(r"^[a-z]+ing\b")
 _IRREGULAR = {"led", "made", "took", "set", "gave", "held", "oversaw", "wrote", "ran", "sent"}
-_SUBORDINATE_ACTOR = {"asked", "told", "watched", "observed", "heard", "helped", "had", "let"}
+_SUBORDINATE_ACTOR = {"asked", "told", "watched", "observed", "heard", "helped", "had", "let", "said"}
 
 
 def has_negation(text: str) -> bool:
@@ -42,52 +60,104 @@ def affirmative_action_clauses(text: str) -> Iterator[str]:
             yield action
 
 
-def owned_authority_verbs(text: str, verbs: set[str], *, allow_fragments: bool = False) -> set[str]:
-    """Follow explicit first-person chains only while their subject is clear."""
+def _first_person_verbs(
+    text: str, verbs: set[str], *, allow_fragments: bool, generated: bool,
+) -> set[str]:
+    """Track the subject and polarity of each predicate, including shared subjects."""
     found = set()
-    for sentence in affirmative_action_clauses(text):
-        owned = False
-        for index, fragment in enumerate(_COORDINATOR.split(sentence)):
-            head = _HEAD.match(fragment.strip())
-            if not head:
-                owned = False
+    for sentence in _BOUNDARY.split(text.lower().replace("’", "'")):
+        parts = _CLAUSE_JOIN.split(sentence.strip())
+        # Ownership and negation can carry through a coordination, but an
+        # adjunct has its own predicate. A comma can close that adjunct.
+        main = (False, "")
+        embedded = None
+        conditional = False
+        for index in range(0, len(parts), 2):
+            clause = parts[index].strip()
+            join = parts[index - 1] if index else ""
+            relation = join.lstrip(", ")
+            next_relation = parts[index + 1].lstrip(", ") if index + 1 < len(parts) else ""
+            if join.startswith(",") and relation in _CONTRAST:
+                conditional = False
+            conditional |= bool(_CONDITIONAL_JOIN.fullmatch(relation))
+            adjunct = bool(_ADJUNCT_JOIN.fullmatch(relation))
+            if not clause or conditional:
                 continue
-            subject, verb, obj = head.groups()
-            verb = verb.casefold()
-            obj = obj or ""
-            finite = verb.endswith("ed") or verb in _IRREGULAR
-            inherited = owned and finite and not obj.lower().startswith("by ")
-            fragment_owned = allow_fragments and index == 0 and finite and not obj.lower().startswith("by ")
-            if verb in verbs and (subject or inherited or fragment_owned):
+
+            subject = _FIRST_PERSON.search(clause)
+            opening = clause[:subject.start()] if subject else ""
+            after_opening = bool(not parts[0] and adjunct and _OPENING_PARTICIPLE.match(opening))
+            explicit = bool(subject and (
+                not opening or generated or after_opening or _INTRO.match(opening)
+            ))
+            adjunct = adjunct and not after_opening
+            predicate = clause[subject.end():] if subject and explicit else clause
+            if not explicit and (passive := _PASSIVE_BY_ME.fullmatch(clause)):
+                explicit = True
+                predicate = passive["predicate"]
+                if passive["prior_negation"] or passive["contracted"]:
+                    predicate = f"not {predicate}"
+            if explicit and not adjunct and not predicate:
+                # The subject can precede a comma-delimited modifier.
+                main, embedded = (True, ""), None
+                continue
+
+            continuing_embedded = embedded is not None and not join.startswith(",") and not explicit
+            owned, negated_chain = embedded if continuing_embedded else main
+            if _MODAL.match(predicate):
+                if not adjunct:
+                    main = (False, "")
+                continue
+
+            head = _PREDICATE.fullmatch(predicate)
+            if not head:
+                if not adjunct:
+                    main = (False, "")
+                continue
+            verb = head["verb"]
+            obj = head["object"] or ""
+            inflected = verb.endswith("ed") or verb in _IRREGULAR
+            # Bare clauses may be a shorthand source action or a coordinated
+            # verb, never an agent introduced by a passive 'by' phrase.
+            continuation = owned and not adjunct
+            bare = ((continuation and (inflected or head["aux"] or verb in verbs))
+                    or (allow_fragments and index == 0 and inflected))
+            candidate = explicit or (bare and not obj.startswith("by "))
+            # An auxiliary can introduce a direct verb or a noun phrase. In
+            # the latter case it cannot transfer ownership to an embedded verb.
+            if head["aux"] in {"have", "has", "had"} and not inflected:
+                verb = head["aux"]
+            scope = ""
+            if _PREDICATE_NEGATION.search(predicate[:head.end("verb")]) or relation == "nor":
+                scope = "base" if head["aux"] in {"do", "does", "did"} else "finite"
+            elif (continuation and not explicit and not head["aux"] and relation not in _CONTRAST
+                  and not _NEW_ACTION.match(predicate) and (relation == "or" or not inflected or negated_chain == "finite")):
+                scope = negated_chain
+            local_negation = scope or _NEGATED_OBJECT.match(obj)
+            if candidate and verb in verbs and not local_negation and not _CONDITIONAL_JOIN.fullmatch(next_relation):
                 found.add(verb)
-            # A new actor, reported/observed action, or an unfinished verb
-            # phrase cannot carry candidate ownership into the next clause.
-            owned = bool((subject and (finite or verb in verbs) or inherited or fragment_owned)
-                         and verb not in _SUBORDINATE_ACTOR)
+
+            chain = (bool(candidate and (inflected or head["aux"] or verb in verbs)
+                          and verb not in _SUBORDINATE_ACTOR), scope)
+            if adjunct:
+                # A nonfinite modifier has no new subject. An embedded finite
+                # clause may own the next unpunctuated coordinated predicate.
+                has_subject = explicit or (relation != "without" and (
+                    _OTHER_SUBJECT.match(clause) or _FINITE_WORD.search(clause)
+                ))
+                embedded = chain if has_subject else None
+            elif continuing_embedded:
+                embedded = chain
+            else:
+                main, embedded = chain, None
     return found
 
 
-def _without_unrelated_negation(match: re.Match[str]) -> str:
-    qualifier = match[0]
-    return "" if has_negation(qualifier) and not _CANDIDATE_SUBJECT.search(qualifier) else qualifier
+def owned_authority_verbs(text: str, verbs: set[str], *, allow_fragments: bool = False) -> set[str]:
+    """Read affirmative authority from the recorded candidate's own actions."""
+    return _first_person_verbs(text, verbs, allow_fragments=allow_fragments, generated=False)
 
 
 def claimed_authority_verbs(text: str, verbs: set[str]) -> set[str]:
-    """Find generated first-person claims even after an introductory phrase."""
-    claimed = set()
-    for clause in _NEW_FIRST_PERSON_CLAUSE.split(text):
-        for sentence in _BOUNDARY.split(clause):
-            # Exclude this unrelated qualifier, but retain independently
-            # coordinated actions and any subsequent explicit candidate clause.
-            candidate = _WHICH_QUALIFIER.sub(_without_unrelated_negation, sentence)
-            candidate = _WITHOUT_EXCEEDING_QUALIFIER.sub("", candidate)
-            for action in affirmative_action_clauses(candidate):
-                first_person_actions = list(_FIRST_PERSON_ACTION.finditer(action))
-                if not first_person_actions:
-                    continue
-                # A following explicit first-person verb can be direct even when
-                # the opening phrase also mentions something the candidate did.
-                claimed.update(match[1].casefold() for match in first_person_actions if match[1].casefold() in verbs)
-                first_verb = first_person_actions[0].start(1)
-                claimed.update(owned_authority_verbs(f"I {action[first_verb:]}", verbs))
-    return claimed
+    """Check generated first-person claims even after introductory prose."""
+    return _first_person_verbs(text, verbs, allow_fragments=False, generated=True)

@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from backend.main import app
 from lib import application_ai
-from lib.application_grounding import validate_ai_paragraph
+from lib.application_grounding import validate_ai_paragraph, validate_ai_paragraph_detailed
 from lib.application_plan import plan_application
 from lib.evidence_matching import deterministic_match
 from lib.vacancy_extraction import deterministic_extract
@@ -302,6 +302,62 @@ def test_introductory_prose_cannot_hide_an_unsupported_authority_claim(record, p
         "supporting_facts": [{"evidence_id": card.id, "field": "actions", "text": record}],
     }
     assert (validate_ai_paragraph(paragraph, {card.id: card}, 1) is not None) is allowed
+
+
+@pytest.mark.parametrize(("prose", "claimed"), [
+    ("I approved the purchase.", True),
+    ("I approved the purchase because it did not exceed the budget.", True),
+    ("I approved the purchase, which did not exceed the budget.", True),
+    ("Having reviewed the quotations, I personally approved the purchase.", True),
+    ("I, after comparing the quotations, approved the purchase.", True),
+    ("I compared the quotes and, despite the lack of a cost estimate, approved the purchase.", True),
+    ("Although neither quote was under budget, I approved the purchase.", True),
+    ("When no exceptions remained, I had already approved the purchase.", True),
+    ("I approved the purchase even though I did not negotiate the price.", True),
+    ("I reviewed neither quote, but subsequently approved the purchase.", True),
+    ("I didn't compare quotations and then personally approved the purchase.", True),
+    ("I not only compared offers but also approved the purchase.", True),
+    ("The purchase was personally approved by me.", True),
+    ("I approved the purchase without seeking a second opinion.", True),
+    ("I did not approve the purchase.", False),
+    ("I, without approving the purchase, compared quotations.", False),
+    ("Despite the recommendation, I hadn’t personally approved the purchase.", False),
+    ("I have never approved a purchase on this account.", False),
+    ("I never compared, reviewed or approved the purchase.", False),
+    ("The purchase was never approved by me.", False),
+    ("The purchase never was approved by me.", False),
+    ("The purchase wasn't approved by me.", False),
+    ("I didn't review or approve the purchase.", False),
+    ("I reviewed the quotations but approved no purchases.", False),
+    ("I reviewed the quotes while the team approved the purchase.", False),
+    ("I compared offers because the manager reviewed the terms and approved the purchase.", False),
+    ("I compared offers because the manager did review the terms and approved the purchase.", False),
+    ("I compared the quotes, and the project team approved the purchase.", False),
+    ("I asked the manager to review the quotes and approve the purchase.", False),
+    ("If funding were confirmed, I would personally approve the purchase.", False),
+    ("I might have approved the purchase under a different policy.", False),
+    ("I would never approve the purchase unless the budget increased.", False),
+    ("If there were still a vacancy, I would review it, but I approved the purchase this morning.", True),
+    ("I could recommend a supplier. I approved the purchase once funds were released.", True),
+])
+def test_purchase_approval_polarity_and_actor_apply_to_both_draft_and_evidence(prose, claimed):
+    comparison = "I compared supplier quotes."
+    approval = "I approved the purchase."
+
+    def validate(record, draft):
+        card = ApplicationEvidence(id="authority", actions=[record])
+        return validate_ai_paragraph_detailed({
+            "text": draft,
+            "requirement_indices": [0],
+            "evidence_ids": [card.id],
+            "supporting_facts": [{"evidence_id": card.id, "field": "actions", "text": record}],
+        }, {card.id: card}, 1)[1]
+
+    # A claim needs candidate-owned source support. An affirmative source
+    # remains usable even if a different predicate in the same sentence is negated.
+    assert validate(comparison, prose) == ("authority_upgrade" if claimed else "ok")
+    assert validate(prose, approval) == ("ok" if claimed else "authority_upgrade")
+    assert validate(approval, prose) == "ok"
 
 
 @pytest.mark.parametrize(("action", "supported"), [
