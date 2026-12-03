@@ -2,26 +2,21 @@
 from uuid import UUID
 import stripe
 from fastapi import APIRouter, HTTPException, Request
+from lib.billing_checkout import allowed_prices, stripe_payload
 from lib.settings import settings
 from lib.supabase import get_supabase_client
 
 router = APIRouter(prefix="/stripe", tags=["billing"])
-EVENT_TYPES = {"checkout.session.completed", "customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted", "invoice.paid", "invoice.payment_failed"}
+CHECKOUT_EVENTS = {"checkout.session.completed", "checkout.session.async_payment_succeeded"}
+EVENT_TYPES = CHECKOUT_EVENTS | {
+    "customer.subscription.created", "customer.subscription.updated",
+    "customer.subscription.deleted", "invoice.paid", "invoice.payment_failed",
+}
+
 
 def map_price_to_plan(price_id: str) -> str:
-    # Match the checkout allowlist: placeholders and ambiguous configuration
-    # must never grant premium entitlements.
-    if not isinstance(price_id, str) or not price_id.startswith("price_") or price_id.endswith("_xxx"):
-        return "free"
-    matches = [
-        plan
-        for plan, configured_price in (
-            ("career_plus", settings.NEXT_PUBLIC_STRIPE_PRICE_CAREER_PLUS),
-            ("pro", settings.NEXT_PUBLIC_STRIPE_PRICE_PRO),
-        )
-        if configured_price == price_id
-    ]
-    return matches[0] if len(matches) == 1 else "free"
+    return next((plan for plan, price in allowed_prices().items() if price == price_id), "free")
+
 
 def _uuid(value):
     try:
@@ -31,7 +26,7 @@ def _uuid(value):
 
 def _subscription_id(event):
     obj = event["data"]["object"]
-    if event["type"] == "checkout.session.completed":
+    if event["type"] in CHECKOUT_EVENTS:
         return obj.get("subscription")
     if event["type"].startswith("customer.subscription."):
         return obj.get("id")
@@ -55,7 +50,7 @@ def _identity(subscription):
 def _retrieve_subscription(subscription_id):
     client = stripe.StripeClient(settings.STRIPE_SECRET_KEY)
     subscription = client.v1.subscriptions.retrieve(subscription_id)
-    return subscription.to_dict_recursive() if hasattr(subscription, "to_dict_recursive") else dict(subscription)
+    return stripe_payload(subscription)
 
 
 def _revision(client, user_id):
@@ -112,12 +107,23 @@ async def stripe_webhook(request: Request):
     if not settings.SUPABASE_URL or not settings.SUPABASE_SERVICE_ROLE_KEY:
         raise HTTPException(status_code=503, detail="Billing storage unavailable")
     try:
-        event = stripe.Webhook.construct_event(await request.body(), request.headers.get("stripe-signature"), settings.STRIPE_WEBHOOK_SECRET)
+        event = stripe_payload(stripe.Webhook.construct_event(
+            await request.body(), request.headers.get("stripe-signature"), settings.STRIPE_WEBHOOK_SECRET,
+        ))
     except (ValueError, stripe.SignatureVerificationError) as exc:
         raise HTTPException(status_code=400, detail="Invalid webhook signature") from exc
     event_type = event["type"]
+    key = settings.STRIPE_SECRET_KEY
+    if key.startswith(("sk_test_", "rk_test_")) and event.get("livemode") is not False:
+        raise HTTPException(status_code=400, detail="Stripe webhook mode mismatch")
+    if key.startswith(("sk_live_", "rk_live_")) and event.get("livemode") is not True:
+        raise HTTPException(status_code=400, detail="Stripe webhook mode mismatch")
     if event_type not in EVENT_TYPES:
         return {"ok": True, "event_type": event_type}
+    if event_type in CHECKOUT_EVENTS:
+        payment_status = event["data"]["object"].get("payment_status")
+        if payment_status not in {"paid", "no_payment_required"}:
+            return {"ok": True, "event_type": event_type}
     subscription_id = _subscription_id(event)
     if not subscription_id:
         if event_type.startswith("invoice."):

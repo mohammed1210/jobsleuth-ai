@@ -28,11 +28,16 @@ grant select, insert, update on public.subscriptions to service_role;
 grant usage, select on sequence public.subscriptions_id_seq to service_role;
 insert into auth.users(id) values ('00000000-0000-4000-8000-000000000001');
 SQL
+sql -c "insert into auth.users(id) values ('00000000-0000-4000-8000-000000000003');"
 sql < ops/billing/test_atomic_subscription_sync.sql
 # Verify actual invocation is denied, not just the ACL metadata.
 for role in anon authenticated; do
     if sql -q -c "set role $role; select public.billing_sync_subscription('00000000-0000-4000-8000-000000000001','cus_one','sub_two',200,'pro','active',3);" 2> /dev/null; then
         echo "Unexpected billing RPC access for $role" >&2
+        exit 1
+    fi
+    if sql -q -c "set role $role; select public.billing_checkout_reserve('00000000-0000-4000-8000-000000000001','pro','price_test_pro','https://example.invalid',null);" 2> /dev/null; then
+        echo "Unexpected checkout RPC access for $role" >&2
         exit 1
     fi
 done
@@ -47,4 +52,14 @@ sql -qAtc "$call_two" > "$tmp/two" & second=$!
 wait "$first"; wait "$second"
 test "$(cat "$tmp/one" "$tmp/two" | sort | tr '\n' ' ')" = "applied retry "
 test "$(sql -Atc "select count(*) from public.subscriptions where user_id='00000000-0000-4000-8000-000000000002'")" = 1
-echo 'Atomic subscription SQL checks passed'
+# Competing plans must return the same checkout attempt across connections.
+sql -c "insert into auth.users values ('00000000-0000-4000-8000-000000000004');"
+reserve_one="set role service_role; select public.billing_checkout_reserve('00000000-0000-4000-8000-000000000004','pro','price_test_pro','https://example.invalid',null)->>'attempt_id';"
+reserve_two="set role service_role; select public.billing_checkout_reserve('00000000-0000-4000-8000-000000000004','career_plus','price_test_plus','https://example.invalid',null)->>'attempt_id';"
+sql -qAtc "$reserve_one" > "$tmp/one" & first=$!
+sql -qAtc "$reserve_two" > "$tmp/two" & second=$!
+wait "$first"; wait "$second"
+test -s "$tmp/one"
+cmp "$tmp/one" "$tmp/two"
+test "$(sql -Atc "select count(*) from public.billing_checkout_reservations where user_id='00000000-0000-4000-8000-000000000004'")" = 1
+echo 'Atomic subscription and checkout SQL checks passed'

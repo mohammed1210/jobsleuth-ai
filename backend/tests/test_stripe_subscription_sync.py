@@ -1,3 +1,7 @@
+import hashlib
+import hmac
+import json
+import time
 from unittest.mock import Mock
 
 import pytest
@@ -38,9 +42,9 @@ def configure_webhook(monkeypatch):
         monkeypatch.setattr(settings, name, value)
 
 
-def send_event(monkeypatch, event_type, obj):
+def send_event(monkeypatch, event_type, obj, *, livemode=False):
     monkeypatch.setattr(stripe_webhook.stripe.Webhook, "construct_event",
-                        lambda *args: {"type": event_type, "data": {"object": obj}})
+                        lambda *args: {"type": event_type, "livemode": livemode, "data": {"object": obj}})
     return TestClient(app).post("/stripe/webhook", content=b"mock-signed-payload",
                                 headers={"stripe-signature": "t=1,v1=mock"})
 
@@ -155,3 +159,50 @@ def test_retrieve_subscription_uses_instance_client(monkeypatch):
     assert stripe_webhook._retrieve_subscription("sub_test") == snapshot()
     factory.assert_called_once_with(settings.STRIPE_SECRET_KEY)
     retrieve.assert_called_once_with("sub_test")
+
+
+def test_unsettled_checkout_does_not_grant_access_and_async_completion_uses_canonical_state(monkeypatch):
+    configure_webhook(monkeypatch)
+    client = fake_client(monkeypatch, revision=2)
+    fetch = Mock(return_value=snapshot("active"))
+    monkeypatch.setattr(stripe_webhook, "_retrieve_subscription", fetch)
+    pending = {"subscription": "sub_test", "payment_status": "unpaid"}
+    assert send_event(monkeypatch, "checkout.session.completed", pending).status_code == 200
+    client.rpc.assert_not_called()
+    fetch.assert_not_called()
+
+    settled = {**pending, "payment_status": "paid"}
+    assert send_event(monkeypatch, "checkout.session.async_payment_succeeded", settled).status_code == 200
+    assert fetch.call_count == 2
+    assert client.rpc.call_args.args[1]["p_plan"] == "pro"
+
+
+def test_signed_event_from_wrong_stripe_mode_is_denied(monkeypatch):
+    configure_webhook(monkeypatch)
+    client = fake_client(monkeypatch)
+    monkeypatch.setattr(settings, "STRIPE_SECRET_KEY", "rk_test_synthetic")
+    assert send_event(monkeypatch, "invoice.paid", {"subscription": "sub_test"},
+                      livemode=True).status_code == 400
+    client.rpc.assert_not_called()
+
+
+def test_signed_sandbox_invoice_delivery_replays_the_same_atomic_command(monkeypatch):
+    configure_webhook(monkeypatch)
+    monkeypatch.setattr(settings, "STRIPE_SECRET_KEY", "rk_test_synthetic")
+    client = fake_client(monkeypatch, revision=3, outcome="ignored")
+    monkeypatch.setattr(stripe_webhook, "_retrieve_subscription", lambda _: snapshot())
+    body = json.dumps({
+        "id": "evt_synthetic", "object": "event", "type": "invoice.paid", "livemode": False,
+        "data": {"object": {"id": "in_synthetic", "object": "invoice",
+                            "parent": {"subscription_details": {"subscription": "sub_test"}}}},
+    }).encode()
+    timestamp = int(time.time())
+    signature = hmac.new(settings.STRIPE_WEBHOOK_SECRET.encode(),
+                         str(timestamp).encode() + b"." + body, hashlib.sha256).hexdigest()
+    headers = {"stripe-signature": f"t={timestamp},v1={signature}"}
+    with TestClient(app) as http:
+        for _ in range(2):
+            assert http.post("/stripe/webhook", content=body, headers=headers).status_code == 200
+    first, replay = client.rpc.call_args_list
+    assert first == replay
+    assert first.args[1]["p_expected_revision"] == 3

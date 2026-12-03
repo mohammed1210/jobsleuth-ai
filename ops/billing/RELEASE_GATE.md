@@ -1,27 +1,44 @@
-# Atomic billing persistence — release and recovery gate
+# Billing release and recovery gate
 
-Status: review candidate; no production migration or billing activation authorized.
+The application defaults to disabled Checkout. This candidate has been exercised with synthetic Stripe responses, signed synthetic events and disposable PostgreSQL. The SQL transaction is a review candidate pending verification of the dedicated project's schema.
+
+## What this candidate guarantees
+
+- Checkout uses the authenticated UUID and one unambiguous server-approved price. A service-role-only reservation serialises the first checkout across backend workers and records the chosen parameters. Customer creation and session creation use distinct Stripe idempotency keys derived from that reservation. A retry after a database outage uses the same Stripe parameters and keys.
+- An open Checkout Session belongs to the verified account and customer and is resumed. A live subscription is managed through the account-owned portal. A replacement attempt is allowed after Stripe confirms the previous session expired, or after the matching completed subscription is recorded in a terminal state. An unconfirmed creation can only be retried for 20 hours. Any older unresolved attempt requires reconciliation because Stripe may prune its idempotency key.
+- The webhook validates signing and Stripe mode, defers an unsettled checkout event, and evaluates canonical subscription state after delayed payment. The database checks subscription ownership and revision in one transaction. Replaying the same canonical state leaves the revision and timestamp unchanged. An older subscription cannot replace a newer stored subscription. [Stripe idempotency](https://docs.stripe.com/api/idempotent_requests), [Subscription webhooks](https://docs.stripe.com/billing/subscriptions/webhooks)
+
+## Entitlement enforcement
+
+The authenticated `/users/me/plan` route already reads the verified user's canonical subscription and exposes the feature decisions. Enforcement still needs product decisions on which server actions are paid, agreed quota rules and explicit treatment of trials and payment grace. Keep vacancy search, original application links and the free Apply workflow available under the existing product rules.
+
+For the first approved paid action, use the existing entitlement reader at its API boundary before provider work. Derive the owner from the bearer session and the feature from the route. Missing or ambiguous state must fail closed and stale client claims must have no effect. A quota needs an owner-scoped atomic reservation keyed by the operation ID before incurring usage. Releasing quota after failure and retrying the same operation must preserve the remaining counter. Add tests for Free, each paid tier, a different owner, downgrade, duplicate request, concurrent quota reservations and an unavailable entitlement store. Keep this integration with the owned feature workstream so the checkout patch and PR #126 can be reviewed independently.
+
+## Stripe Sandbox scenarios
+
+Use a dedicated Stripe Sandbox and disposable JobSleuth database with synthetic accounts, GBP recurring prices, a sandbox-scoped restricted key and a sandbox signing secret. Verify the endpoint and credentials belong to that Sandbox before sending events. The automatic tests use a local simulated provider and do not contact Stripe.
+
+| Scenario | Pass condition in Sandbox |
+| --- | --- |
+| Concurrent first checkout | Both attempts resolve to one customer and one session or a retryable response. A second plan resumes the original choice only after the user selects it. Two active subscriptions cannot be opened. |
+| Interrupted customer or session persistence | Retry reaches the same Stripe resource. An out-of-window unknown creation is held for reconciliation. |
+| Cancel or abandon checkout | Expired session can be replaced while retaining its customer. Checkout success redirect alone never grants a plan. |
+| Trial and payment | A paid or no-payment-required Checkout result reconciles the canonical status. Unsettled asynchronous payment grants no plan from that Checkout event. Settlement and failure are validated against invoice and subscription updates. |
+| Renewal, failure and recovery | Active plan is granted after verified renewal, failed lifecycle states follow the agreed grace policy, and a verified recovery restores the correct tier. |
+| Replay and cancellation | Duplicated and reordered signed events yield the final canonical state. Redelivering an identical state leaves the revision unchanged. An old cancellation cannot revoke a replacement subscription. |
+| Isolation | Invalid signatures, wrong Stripe mode, mismatched customers and another account's portal requests are denied. An unauthenticated request cannot open Checkout. |
+
+No dedicated Sandbox was enrolled or exercised during this phase. The candidate pins the Stripe SDK major used for its current API request shape. Compare the configured Stripe webhook API version with the fixture shapes before Sandbox testing. [Stripe Sandboxes](https://docs.stripe.com/sandboxes), [Webhook delivery](https://docs.stripe.com/webhooks)
 
 ## Before approval
 
-- Identify the exact Supabase project from the backend's configured project reference (not a guess from account/project names). Inspect only schema/catalog metadata; never copy customer rows or secrets into GitHub.
-- Verify the deployed subscriptions table against `supabase/schema.sql`: column types, owner foreign key, primary key, unique Stripe identifiers, RLS and actual service-role table/sequence privileges. The historical initial migration does not create this table.
-- Check counts of missing owners, duplicate owners and legacy subscription rows with a separately approved minimal aggregate audit. Never automatically delete or merge rows to satisfy the new constraint.
-- Confirm Stripe SDK compatibility, server-side checkout/account binding and sandbox lifecycle; reconcile legacy or same-second competing subscriptions against Stripe. A rejected ambiguous update does not itself remove an existing entitlement.
-- Run the new PostgreSQL harness and backend/frontend CI on the candidate integrated with current main. Obtain completed security review and resolve blocking findings.
-- Prepare the tracked migration with the Supabase CLI in an isolated environment after schema compatibility is established. Keep checkout disabled. Review backup/restore availability and database/release order before approval.
-
-## Approved rollout proposal (not executed)
-
-1. Keep checkout disabled and do not configure live webhook delivery. Confirm no active billing writers; capture the existing release SHA and approved backup/restore point.
-2. Apply the reviewed additive migration transaction with a bounded lock timeout. Abort on duplicate/null owners or schema mismatch; do not remove constraints or data to force it through.
-3. Verify the RPC is callable by service_role and denied to anon/authenticated, and that existing entitlement reads remain compatible. Verify schema and migration history without publishing customer records.
-4. Deploy the approved backend SHA after the RPC exists. Run anonymous health/auth-denial checks, synthetic Apply smoke checks and isolated Stripe sandbox checkout, renewal/failure and cancellation tests.
-5. Keep live payments off until an independent approval after the sandbox lifecycle succeeds.
+1. Identify the dedicated Supabase project from its configured project reference. Compare catalog metadata with `supabase/schema.sql`, including uniqueness, RLS and the role and sequence grants. The historical initial migration does not create this table. Scope any row-level reconciliation to a separately authorised operator.
+2. Audit any preexisting Stripe customers, legacy checkout sessions, duplicate owners and same-second subscription replacements through an approved reconciliation process. A rejected ambiguous event does not remove an existing entitlement. Hold older in-flight checkout sessions until safely resolved.
+3. Rehearse the additive transaction as a tracked migration with the exact role privileges. It adds owner uniqueness, revision and a backend-only reservation table. Confirm the bounded lock timeout, rollback point, and compatible order of database and application releases.
+4. Keep Checkout disabled while applying the approved migration and verifying the RPC is callable by service_role and denied to anon/authenticated. Verify health, owner-bound reads and synthetic entitlement checks on the approved backend release. An independent approval is required before switching on billing.
 
 ## Recovery
 
-- A transaction that has not committed can be rolled back without a partial schema update.
-- If application deployment fails after the database change, preserve the additive columns and uniqueness constraint initially; restore the previously approved backend only after checking compatibility. Keep checkout off and prevent billing writes during recovery. Do not assume a legacy webhook writer is safe.
-- Do not automatically drop the RPC, revisions or uniqueness constraints or restore stale subscription records. A separate reviewed reverse migration or Stripe reconciliation plan is required if database rollback is necessary, especially after any billing writes.
-- Document the outcome in PR #90 and issue #88. Production writes, schema changes, deployment and live billing each require owner approval.
+- Before commit, roll the failed transaction back. Abort on duplicate owners, nullable owners or unexpected grants instead of changing existing customer rows to satisfy constraints.
+- If the application release fails after a successful migration, disable Checkout, suspend the affected webhook writer only with an approved delivery and replay plan, and restore the compatible approved backend revision. Preserve the reservations, revisions and ownership constraints so retry identity is retained.
+- Follow a written Stripe reconciliation before retrying an ambiguous migration or an expired idempotency window. Dropping the reservation or restoring older subscription state can create a second customer or regrant stale entitlements.
