@@ -1,0 +1,25 @@
+# Stripe Sandbox lifecycle acceptance test
+
+Start only after the owner approves a dedicated Stripe Sandbox and an isolated JobSleuth backend/database. Use synthetic accounts and test payment methods in that Sandbox. Use the same candidate commit for the backend and schema. The production system, keys and database are outside this test. [Stripe Sandboxes](https://docs.stripe.com/sandboxes), [Stripe test cards](https://docs.stripe.com/testing)
+
+## Owner configuration
+
+1. Supply access to the designated Sandbox and an isolated Supabase project or disposable local environment. Create two synthetic Supabase users and verify an anonymous caller receives 401 from the plan endpoint. Bootstrap that database with `ops/supabase/fresh_project_bootstrap.sql` and, in the isolated test database only, apply candidate `ops/billing/atomic_subscription_sync.sql`. Run the two existing disposable Docker verification scripts before proceeding.
+2. In the Sandbox create two recurring GBP test prices for Pro and Career Plus and configure portal access for the test catalogue. Supply the price identifiers as `NEXT_PUBLIC_STRIPE_PRICE_PRO` and `NEXT_PUBLIC_STRIPE_PRICE_CAREER_PLUS` to the isolated backend. Use a Sandbox-scoped restricted key with Customer and Checkout write access, Subscription read access and portal access. Store it as `STRIPE_SECRET_KEY` in the isolated backend secret store. Set the isolated `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `FRONTEND_URL` and trusted frontend origin as appropriate. Verify all account and project references before switching any test flag.
+3. Configure a Sandbox event destination at the isolated `/stripe/webhook`, or forward from the Stripe CLI authenticated to that Sandbox. Select `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid` and `invoice.payment_failed`. Use the matching private `STRIPE_WEBHOOK_SECRET`. Verify the destination API version against the candidate’s parsed shapes. Then set `BILLING_CHECKOUT_ENABLED=true` only for the isolated process. [Webhook endpoints](https://docs.stripe.com/webhooks), [Restricted keys](https://docs.stripe.com/keys)
+
+## Execute against the isolated system
+
+Use each synthetic user's own bearer token for `POST /stripe/checkout` with a plan and `GET /users/me/plan`. Inspect only synthetic rows and Stripe Sandbox objects. Record outcomes and revisions with credentials redacted.
+
+| Step | Action and expected evidence |
+| --- | --- |
+| 1 · First checkout | Submit two concurrent Pro requests for user A. Expect one reservation, one Stripe customer and one open session. A second request either resumes the same URL or yields a retryable result that then resumes it. A conflicting Career Plus request cannot open a second session. |
+| 2 · Ownership | As B, try portal with A's customer ID in the body. B receives no access to A's portal or Pro plan. Try an unauthenticated checkout and verify no session is created. |
+| 3 · Abandon and retry | Expire A's open Checkout Session in the Sandbox. Request a new session and verify it uses the same customer and a new attempt. Test the database-failure replay cases with the automated fixtures so fault injection stays outside Stripe. |
+| 4 · Initial payment | Open the new session and complete with a Stripe test payment method. Observe delivery of signed events, canonical active or trialing state, and Pro in A's plan. A visit to the success URL before delivery must leave A's entitlement unchanged. |
+| 5 · Renewal and recovery | Use a Sandbox test clock where supported on the relevant customer, or a separate clock-bound synthetic account. Advance through renewal with success, failure and recovery. Verify `invoice.paid` and `invoice.payment_failed` correlate to the correct subscription, failure lowers access per current policy, and recovery restores the correct tier. For delayed payment methods available in the Sandbox, verify unpaid Checkout does not grant plan access from that event and successful settlement reconciles it. |
+| 6 · Replay and cancellation | Resend a signed delivery for the same canonical state and record an unchanged `billing_revision`. Cancel and verify Free. Replay the earlier paid delivery and verify it cannot regrant Pro. After an eligible replacement, replay the old deletion and verify the replacement stays active. |
+| 7 · Paid features | Once the product owner has selected and implemented a paid server action, verify direct server requests from Free, wrong owner and downgraded accounts are denied before provider work. Verify allowed plans, disabled storage, quota races and replay in the isolated environment. The current `/users/me/plan` verifies owner-bound plan reads, while actual paid-action enforcement remains a release blocker. |
+
+Disable the isolated checkout flag at the end. Remove or disable the isolated webhook destination under the owner’s Sandbox test access, and retain only anonymised evidence. The automated tests use simulated provider responses and signed synthetic payloads. This Sandbox run has not been executed.
