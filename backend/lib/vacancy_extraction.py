@@ -9,7 +9,7 @@ Category = Literal["eligibility", "essential", "desirable", "trainable", "practi
 
 
 def _clean_line(value: str) -> str:
-    return re.sub(r"^\s*(?:[-*•]|\d+[.)])\s*", "", value).strip()
+    return re.sub(r"^\s*(?:[-*•]|\d+[.)](?!\d))\s*", "", value).strip()
 
 
 def _confidence(value: float) -> float:
@@ -25,6 +25,30 @@ def _item(text: str, category: Category, confidence: float, *, explicit_blocker:
         "explicit_blocker": explicit_blocker,
     }
 
+
+# Informal candidate-list introductions: scope to candidate attributes.
+_CANDIDATE_LIST_HEADINGS = {
+    "we'd love to hear from someone who",
+    "we would love to hear from someone who",
+    "we'd love to hear from candidates who",
+    "we would love to hear from candidates who",
+    "we are looking for someone who",
+    "we're looking for someone who",
+}
+
+_CANDIDATE_ATTRIBUTE_PREFIX = re.compile(
+    r"^(?:has|have|demonstrates?|possesses?|shares?|is|are|can)\s+",
+    re.IGNORECASE,
+)
+
+# A stated preference about an applicant is not a hard blocker.
+_INLINE_CANDIDATE_PREFERENCE = re.compile(
+    r"^(?:the\s+)?(?:successful|ideal)\s+(?:candidate|applicant)\s+"
+    r"(?:will|would|should)\s+ideally\s+(?:have|hold|possess|demonstrate)\s+"
+    r"(?:experience|knowledge|skills?|qualifications?|a\s+qualification|"
+    r"a\s+degree|a\s+licen[cs]e|a\s+certificate)\b",
+    re.IGNORECASE,
+)
 
 _SECTION_HEADINGS: dict[str, Category] = {
     "eligibility": "eligibility",
@@ -195,6 +219,23 @@ _NON_REQUIREMENT_PREFIXES = (
 )
 
 
+# Candidate requirements and employer-provided benefits/process information often
+# appear in one unstructured "About you" block. These highly specific patterns
+# avoid marking perks, dates and recruitment contacts as essential criteria.
+# Do not use generic words such as "support", "training" or "transport" here:
+# those can also occur in genuine applicant requirements.
+_NON_CANDIDATE_COPY = (
+    re.compile(r"^(?:applications?\s+(?:close|closing|deadline)|closing\s+date(?:\s+for\s+applications)?|application\s+deadline|interviews?\s*[:–—-]\s*(?:tbc|to\s+be\s+confirmed|on|from|at)?|interview\s+dates?|interviews?\s+(?:will|are|take))(?=\W|$)", re.I),
+    re.compile(r"^(?:if\s+you\s+(?:would\s+like|wish|want)\s+to\s+discuss\s+the\s+role|for\s+(?:further|more)\s+(?:details|information)(?:\s+about\s+the\s+role)?[,:\s]|please\s+contact\b|contact\s+(?:us|hr|recruitment)\b)", re.I),
+    re.compile(r"^(?:we\s+reserve\s+the\s+right\b|early\s+applications?\s+are\s+(?:advised|encouraged)|we\s+may\s+appoint\s+before\s+the\s+closing\s+date\b)", re.I),
+    re.compile(r"^(?:heavily\s+)?(?:subsidised|subsidized|free|discounted|complimentary)\s+(?:(?:staff|employee|on-site|onsite)\s+)?(?:gym\s+membership|childcare|nursery\s+(?:places|fees)|parking|meals?|healthcare|medical\s+insurance|eye\s+care)\b", re.I),
+    re.compile(r"^(?:bike\s*(?:2|to)\s*work\s*scheme|cycle\s+to\s+work\s*scheme|eye\s+care\s+voucher\s+scheme|employee\s+assistance\s+programme\b|staff\s+benefits?\b)", re.I),
+    re.compile(r"^(?:transport\s+links?\s+(?:are|is)\s+(?:excellent|good|convenient)|(?:located|situated)\s+(?:close|near|within)\s+.*\b(?:m1|m25|a1|a41|station)\b)", re.I),
+    re.compile(r"^(?:we|our\s+(?:school|trust|organisation|organization|company))\s+(?:offer|provide)\s+(?:(?:staff|employees?)\s+)?(?:support\s+and\s+training|a\s+range\s+of\s+benefits|subsidised\s+childcare|a\s+supportive\s+environment)\b", re.I),
+    re.compile(r"^(?:to\s+succeed\s+in\s+this\s+role[,:\s]+\s*you\s+should\s*:?|to\s+be\s+successful\s+in\s+this\s+role[,:\s]+\s*you\s+will\s+need\s*:?)$", re.I),
+)
+
+
 def is_non_requirement_text(value: str) -> bool:
     """Return True for advert/process copy that must never become candidate criteria."""
 
@@ -202,15 +243,39 @@ def is_non_requirement_text(value: str) -> bool:
     if not text:
         return True
     lowered = text.lower().rstrip(":?!").strip()
+    if lowered.replace("’", "'").replace("‘", "'") in _CANDIDATE_LIST_HEADINGS:
+        return True
     if lowered in _IGNORED_SECTION_HEADINGS or lowered in _SECTION_HEADINGS or lowered in _LEAD_INS:
         return True
     if re.fullmatch(r"benefits(?:\s+of\s+working(?:\s+(?:for|with)\s+.+|\s+here)?)?", lowered):
         return True
     if any(lowered.startswith(prefix) for prefix in _NON_REQUIREMENT_PREFIXES):
         return True
+    # "Staff benefits administration experience is essential" is a real
+    # candidate requirement, not an employer benefit. Only exempt explicit
+    # qualification/skill assertions, not generic employer marketing.
+    if re.search(
+        r"\b(?:experience|skills?|knowledge|ability|competenc(?:y|ies)|qualifications?|certification)\s+(?:is|are)\s+(?:essential|required|mandatory|desirable)\b",
+        lowered,
+    ):
+        return False
+    if any(pattern.search(text) for pattern in _NON_CANDIDATE_COPY):
+        return True
     if "@" in lowered and ("contact" in lowered or "email" in lowered or "problems" in lowered):
         return True
     return False
+
+
+def is_pure_non_requirement_source(source: str) -> bool:
+    """Exclude benefit-only excerpts without dropping real criteria in mixed spans."""
+    if not is_non_requirement_text(source):
+        return False
+    clauses = re.split(r"(?<=[.!?])\s+", source.strip())
+    return not any(
+        re.search(r"\b(?:experience|ability|skills?|knowledge|qualification|certification|must|essential|required)\b", part, re.I)
+        and not is_non_requirement_text(part)
+        for part in clauses
+    )
 
 
 def _heading_section(line: str, raw: str, is_bullet: bool) -> Category | Literal["ignore"] | None:
@@ -222,6 +287,8 @@ def _heading_section(line: str, raw: str, is_bullet: bool) -> Category | Literal
     looks_like_heading = raw.strip().endswith(":") or len(line.split()) <= 8
     if not looks_like_heading:
         return None
+    if lowered in _CANDIDATE_LIST_HEADINGS:
+        return "essential"
     if lowered in _SECTION_HEADINGS:
         return _SECTION_HEADINGS[lowered]
     if lowered in _IGNORED_SECTION_HEADINGS or re.fullmatch(
@@ -343,6 +410,34 @@ def _eligibility_identity(text: str) -> str | None:
     return None
 
 
+# Conditions of an offer are not proof of a credential held today.
+_SCREENING_CUE = re.compile(r"\b(?:dbs|disclosure and barring service|occupational health|(?:employment|written|satisfactory) references|(?:pre|pe)[- ]employment checks?|security vetting|security checks?|security clearance|police vetting)\b", re.I)
+_FUTURE_SCREENING_CUE = re.compile(r"\b(?:subject to|conditional on|before (?:appointment|employment|starting)|upon (?:appointment|employment)|will (?:be required to (?:undergo|pass|complete|obtain)|need to (?:undergo|pass|complete|obtain)|undergo|be subject to)|must (?:undergo|pass|complete|obtain))\b", re.I)
+_CURRENT_CREDENTIAL_CUE = re.compile(r"\b(?:(?:must|need to|required to)\s+(?:already\s+|currently\s+)?(?:hold|have|possess)|(?:current|existing|valid)\s+(?:enhanced\s+)?(?:dbs|security clearance|police vetting|sc clearance)|(?:dbs|security clearance|police vetting)\s+(?:must be|is)\s+(?:current|valid)|(?:licen[cs]e|qualification|certificate|right to work|citizenship|registration|clearance)\b[^.;\n]{0,45}?\b(?:is|are)\s+(?:essential|required|mandatory)|\b(?:essential|required|mandatory|valid|current)\s+(?:[\w’-]+\s+){0,5}(?:licen[cs]e|qualification|certificate|registration)\b)\b", re.I)
+
+
+def is_future_employment_check(text: str) -> bool:
+    """Recognise explicit future screening; leave mixed/current prerequisites alone."""
+    return bool(not re.search(r"\b(?:police vetting|security vetting)\b", text, re.I)
+                and _SCREENING_CUE.search(text) and _FUTURE_SCREENING_CUE.search(text)
+                and not _CURRENT_CREDENTIAL_CUE.search(text))
+
+
+def classify_future_employment_item(item: dict[str, Any]) -> dict[str, Any]:
+    text = str(item.get("text", ""))
+    source = str(item.get("source_text", ""))
+    if _CURRENT_CREDENTIAL_CUE.search(source) or re.search(r"\b(?:police vetting|security vetting)\b", source, re.I):
+        return item
+    if is_future_employment_check(text) or (
+        is_future_employment_check(source) and _SCREENING_CUE.search(text)
+        and not _CURRENT_CREDENTIAL_CUE.search(source)
+    ):
+        # Preserve the advert's actual condition, rather than a model's claim
+        # that the applicant must already possess the screening outcome.
+        return {**item, "text": source or text, "category": "practical", "explicit_blocker": False}
+    return item
+
+
 def deterministic_extract(vacancy_text: str) -> list[dict[str, Any]]:
     """Extract grounded criteria from vacancy text without external services.
 
@@ -355,6 +450,7 @@ def deterministic_extract(vacancy_text: str) -> list[dict[str, Any]]:
     items: list[dict[str, Any]] = []
     section: Category | None = None
     in_person_specification = False
+    in_candidate_list = False
 
     eligibility_cues = (
         "right to work",
@@ -462,6 +558,14 @@ def deterministic_extract(vacancy_text: str) -> list[dict[str, Any]]:
         "dbs clearance",
     )
 
+    # Advert exporters often join a benefit sentence and a genuine criterion
+    # on one line. Split at a new, clearly candidate-oriented sentence so a
+    # preceding "We offer..." cannot swallow its actual requirement.
+    vacancy_text = re.sub(
+        r"(?i)(?<=\.)\s+(?=(?:experience|ability|knowledge|skills?|strong\s+|previous\s+experience|qualified\s+)\b)",
+        "\n",
+        vacancy_text,
+    )
     vacancy_text = re.sub(
         r"(?i)(?<=[.!?])\s+(requirements?\s+of\s+the\s+role\s*:)",
         r"\n\1",
@@ -478,7 +582,34 @@ def deterministic_extract(vacancy_text: str) -> list[dict[str, Any]]:
         heading = _heading_section(line, raw, is_bullet)
         if heading is not None:
             in_person_specification = lowered == "person specification"
-            section = None if heading == "ignore" else heading
+            in_candidate_list = lowered in _CANDIDATE_LIST_HEADINGS
+            if heading == "ignore":
+                section = None
+            elif in_candidate_list and section in {"desirable", "eligibility"}:
+                # An informal introduction inherits the explicit prior scope.
+                pass
+            else:
+                section = heading
+            continue
+
+        # Recognised candidate lead-ins are structure, not unrelated prose.
+        # Preserve the inherited category for the criteria that follow.
+        if in_candidate_list and lowered.rstrip(":?!").strip() in _LEAD_INS:
+            continue
+
+        # Blank lines commonly separate publisher bullets; prose ends scope.
+        if in_candidate_list and not (
+            is_bullet
+            or _CANDIDATE_ATTRIBUTE_PREFIX.match(line)
+            or _looks_like_person_spec_criterion(line, False)
+            or re.fullmatch(r"(?:excellent|good|effective|outstanding|well-developed|proven|sound|strong)\s+(?:[\w/-]+\s+){0,9}(?:skills?|abilities|ability|knowledge|experience)\.?", lowered)
+            or re.fullmatch(r"(?:qualified teacher status(?:\s*\(qts\))?|qts)\.?", lowered)
+        ):
+            in_candidate_list = False
+            section = None
+
+        if is_future_employment_check(line):
+            items.append(_item(line, "practical", 0.96, explicit_blocker=False))
             continue
 
         if is_non_requirement_text(line):
@@ -598,6 +729,24 @@ def deterministic_extract(vacancy_text: str) -> list[dict[str, Any]]:
 
         if re.match(r"^(?:salary|pay|benefits?)\s*:", lowered):
             section = None
+            continue
+
+        if (
+            len(line) <= 420
+            and _INLINE_CANDIDATE_PREFERENCE.match(lowered)
+            and not re.search(r"\b(?:not|never|no)\b", lowered)
+        ):
+            clauses = re.split(r"\s*[,;]?\s+\b(?:but|however|whereas)\b\s*,?\s+", line, flags=re.IGNORECASE)
+            if len(clauses) > 1:
+                mandatory = [clause.strip(" ,;:") for clause in clauses[1:]
+                             if re.search(r"\b(?:is essential|is required|are essential|are required|must demonstrate|must have|must hold)\b", clause, re.IGNORECASE)]
+                if mandatory:
+                    # Do not classify an explicitly mandatory clause as a preference.
+                    items.append(_item(clauses[0].strip(" ,;:"), "desirable", 0.88))
+                    for clause in mandatory:
+                        items.append(_item(clause, "essential", 0.9))
+                    continue
+            items.append(_item(line, "desirable", 0.88, explicit_blocker=False))
             continue
 
         if section == "essential" and re.search(

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from typing import Any, Literal
 
@@ -11,9 +12,11 @@ from pydantic import BaseModel, Field
 from lib.application_ai import semantic_application_draft
 from lib.application_draft import coverage, deterministic_draft
 from lib.application_readiness import missing_direct_school_experience
+from lib.vacancy_extraction import is_non_requirement_text
 from routes.saved_jobs import verify_supabase_user
 
 router = APIRouter(prefix="/application-builder", tags=["application_builder"])
+logger = logging.getLogger(__name__)
 
 _META_VERBS = r"demonstrates|shows|illustrates|supports|underpins|evidences|addresses|highlights"
 _META_COMMENTARY_RE = re.compile(
@@ -59,11 +62,19 @@ def _clean_meta_commentary(text: str) -> str:
     return cleaned.strip(" \t\n;,-")
 
 
-def _normalise_paragraphs(paragraphs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def _strip_internal_titles(text: str, titles: list[str]) -> str:
+    """Strip exact parenthetical card labels, not legitimate parenthetical prose."""
+    labels = {" ".join(title.casefold().split()) for title in titles if len(title.strip()) >= 12}
+    return re.sub(r"\s*\(([^()\n]+)\)", lambda m: "" if " ".join(m.group(1).casefold().split()) in labels else m.group(0), text)
+
+
+def _normalise_paragraphs(paragraphs: list[dict[str, Any]], cards_by_id: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    cards_by_id = cards_by_id or {}
     normalised: list[dict[str, Any]] = []
     for paragraph in paragraphs:
         item = dict(paragraph)
-        text = _clean_meta_commentary(str(item.get("text", "")))
+        titles = [str(cards_by_id[eid].title or "") for eid in item.get("evidence_ids", []) if eid in cards_by_id]
+        text = _clean_meta_commentary(_strip_internal_titles(str(item.get("text", "")), titles))
         if not text:
             continue
         item["text"] = text
@@ -76,6 +87,50 @@ def _compose_draft(paragraphs: list[dict[str, Any]]) -> str:
     return "\n\n".join(paragraph["text"].strip() for paragraph in paragraphs if paragraph.get("text", "").strip())
 
 
+def _frame_cover_letter(draft: str, intro: str, closing: str, word_limit: int) -> str:
+    """Add neutral framing only when missing and when it fits the word allowance."""
+    if not draft:
+        return draft
+    # The role-focused opening and professional close may already be integrated
+    # into the grounded prose. Do not duplicate those sentences.
+    opening = draft.split("\n\n", 1)[0]
+    ending = draft.rsplit("\n\n", 1)[-1]
+    parts = []
+    if not re.search(r"\b(?:applying|application|interest in|wish to apply|would like to apply)\b", opening, re.I):
+        parts.append(intro)
+    parts.append(draft)
+    if not re.search(r"\b(?:thank you|look forward|welcome the opportunity|would welcome|would be pleased)\b", ending, re.I):
+        parts.append(closing)
+    framed = "\n\n".join(parts)
+    return framed if len(framed.split()) <= word_limit else draft
+
+
+_FRAMING_SENTENCE = re.compile(
+    r"^(?:I (?:am applying|wish to apply|would like to apply|would welcome|welcome the opportunity|look forward|would be pleased)|"
+    r"Thank you|I believe (?:my|these) .*? (?:would|could|will))\b", re.I
+)
+
+
+def _framing_only(text: str) -> bool:
+    sentences = [sentence.strip() for sentence in re.split(r"(?<=[.!?])\s+", text) if sentence.strip()]
+    return bool(sentences) and all(_FRAMING_SENTENCE.match(sentence) for sentence in sentences)
+
+
+def _semantic_quality_gate(paragraphs: list[dict[str, Any]], requirements: list[Any],
+                           cards_by_id: dict[str, Any]) -> str | None:
+    """Prevent a surviving generic close or severely incomplete body passing as a draft."""
+    if not any(not _framing_only(paragraph["text"]) for paragraph in paragraphs):
+        return "semantic_no_substantive_body"
+    strong = {index for index, requirement in enumerate(requirements)
+              if requirement.category == "essential" and requirement.match_strength == "strong"
+              and any(eid in cards_by_id for eid in requirement.evidence_ids)}
+    covered = {index for paragraph in paragraphs if not _framing_only(paragraph["text"])
+               for index in paragraph["requirement_indices"]}
+    if len(strong) >= 2 and len(strong & covered) * 2 < len(strong):
+        return "semantic_insufficient_strong_coverage"
+    return None
+
+
 @router.post("")
 async def build_application(
     request: ApplicationBuilderRequest,
@@ -86,12 +141,15 @@ async def build_application(
     role_title = str(request.job.get("title", "the role") or "the role").strip()[:300]
     organisation = str(request.job.get("organisation", request.job.get("company", "")) or "").strip()[:300]
     cards_by_id = {card.id: card for card in request.evidence_cards if card.id}
+    # Defence in depth: saved assessments or older clients may still send
+    # employer perks, deadlines and contact information as fake essentials.
+    requirements = [item for item in request.requirements if not is_non_requirement_text(item.text)]
 
     # A school-workplace experience requirement is not met by generic
     # transferable operations skills. Return useful gaps rather than an
     # unrelated submission-style narrative, even if a client supplies an
     # optimistic match_strength. Other role types remain unaffected.
-    role_experience_gaps = missing_direct_school_experience(request.requirements, cards_by_id)
+    role_experience_gaps = missing_direct_school_experience(requirements, cards_by_id)
     if role_experience_gaps:
         return {
             "ok": True,
@@ -103,7 +161,7 @@ async def build_application(
             "word_count": 0,
             "draft": "",
             "paragraphs": [],
-            "coverage": coverage(request.requirements, []),
+            "coverage": coverage(requirements, []),
             "warnings": [
                 "A full role-specific application draft is paused because direct school-setting experience "
                 "required by the vacancy is not verified in the linked Evidence Bank examples. "
@@ -115,7 +173,7 @@ async def build_application(
         }
 
     paragraphs, semantic_status = semantic_application_draft(
-        request.requirements,
+        requirements,
         cards_by_id,
         role_title,
         organisation,
@@ -123,7 +181,7 @@ async def build_application(
         request.word_limit,
     )
     if paragraphs:
-        paragraphs = _normalise_paragraphs(paragraphs)
+        paragraphs = _normalise_paragraphs(paragraphs, cards_by_id)
     provider = "openai-grounded-v1" if paragraphs else "deterministic-grounded-v2"
     fallback_reason: str | None = None if paragraphs else semantic_status
 
@@ -132,7 +190,48 @@ async def build_application(
         fallback_reason = "semantic_over_word_limit"
         paragraphs = None
 
+    if paragraphs:
+        # Generic framing never establishes a criterion. The server adds neutral
+        # cover-letter framing after the body passes the quality gate.
+        paragraphs = [paragraph for paragraph in paragraphs if not _framing_only(paragraph["text"])]
+        quality_failure = _semantic_quality_gate(paragraphs, requirements, cards_by_id)
+        if quality_failure:
+            fallback_reason = quality_failure
+            paragraphs = None
+
     fallback_used = not paragraphs
+    # Deterministic fallback is a collection of copied evidence, not a
+    # role-tailored letter. With only Partial/Weak/Missing matches, publishing
+    # a full-length freight narrative for an unrelated receptionist vacancy
+    # is misleading even when the applicant clicked "use current evidence".
+    # A grounded semantic draft can still proceed when it passes validation.
+    has_essential_requirements = any(item.category == "essential" for item in requirements)
+    strong_role_evidence = any(
+        item.match_strength == "strong"
+        and (item.category == "essential" or not has_essential_requirements)
+        and any(evidence_id in cards_by_id for evidence_id in item.evidence_ids)
+        for item in requirements
+    )
+    if fallback_used and not strong_role_evidence:
+        return {
+            "ok": True,
+            "can_generate": False,
+            "provider": "evidence-readiness-guard-v2",
+            "fallback_reason": "no_strong_essential_evidence",
+            "application_type": request.application_type,
+            "word_limit": request.word_limit,
+            "word_count": 0,
+            "draft": "",
+            "paragraphs": [],
+            "coverage": coverage(requirements, []),
+            "warnings": [
+                "A relevant application draft could not be prepared from the current evidence. "
+                "The recorded examples do not strongly demonstrate an essential requirement, "
+                "and the assisted drafting service did not return a verified role-specific draft.",
+                "Add or strengthen a genuine example that demonstrates the advertised role's "
+                "essential skills, then try again. You can still review the employer's advert.",
+            ],
+        }
     cover_letter_intro = ""
     cover_letter_closing = ""
     if request.application_type == "cover_letter":
@@ -146,42 +245,58 @@ async def build_application(
             framing_words = len(cover_letter_intro.split()) + len(cover_letter_closing.split())
             fallback_budget = max(1, request.word_limit - framing_words)
         paragraphs = deterministic_draft(
-            request.requirements,
+            requirements,
             cards_by_id,
             role_title,
             word_limit=fallback_budget,
         )
-        paragraphs = _normalise_paragraphs(paragraphs)
+        paragraphs = _normalise_paragraphs(paragraphs, cards_by_id)
         provider = "deterministic-grounded-v2"
 
-    requirement_coverage = coverage(request.requirements, paragraphs)
+    requirement_coverage = coverage(requirements, paragraphs)
     draft = _compose_draft(paragraphs)
     if draft and fallback_used and request.application_type == "cover_letter":
         draft = f"{cover_letter_intro}\n\n{draft}\n\n{cover_letter_closing}"
         provider = "deterministic-grounded-cover-letter-v1"
+    elif draft and request.application_type == "cover_letter":
+        draft = _frame_cover_letter(draft, cover_letter_intro, cover_letter_closing, request.word_limit)
     total_words = len(draft.split()) if draft else 0
 
     warnings: list[str] = []
     if fallback_used and paragraphs:
+        if fallback_reason in {"semantic_no_substantive_body", "semantic_insufficient_strong_coverage"}:
+            warnings.append("AI drafting did not produce a sufficiently complete evidence-backed body. The excerpt below uses available recorded evidence instead; this is a drafting limitation, not necessarily an evidence shortage.")
         warnings.append(
             "This fallback assembles recorded Evidence Bank facts rather than writing a role-tailored statement. "
             "It is a working excerpt, not a submission-ready application: review relevance to the advertised role, "
             "mandatory qualifications and employer instructions before using it."
         )
-    for item in requirement_coverage:
-        if item["category"] == "essential" and item["status"] == "evidence-gap":
+    evidence_gaps = [
+        item for item in requirement_coverage
+        if item["category"] == "essential" and item["status"] in {"evidence-gap", "partially-covered", "not-used"}
+    ]
+    for item in evidence_gaps[:4]:
+        if item["status"] == "evidence-gap":
             warnings.append(f"Essential requirement not drafted because supporting evidence is insufficient: {item['requirement']}")
-        elif item["category"] == "essential" and item["status"] == "partially-covered":
+        elif item["status"] == "not-used":
+            warnings.append(f"Supported essential requirement not included in this draft; review linked evidence: {item['requirement']}")
+        else:
             warnings.append(f"Partial evidence is being used for this essential requirement and should be reviewed carefully: {item['requirement']}")
+    if len(evidence_gaps) > 4:
+        warnings.append(f"{len(evidence_gaps) - 4} additional essential requirements need review; see the full criteria coverage for details.")
     if total_words > request.word_limit:
         warnings.append(f"Draft is {total_words} words, above the requested {request.word_limit}-word limit. Edit before submitting.")
-    elif paragraphs and request.word_limit >= 300 and total_words < int(request.word_limit * 0.65):
+    elif paragraphs and not fallback_used and request.word_limit >= 300 and total_words < int(request.word_limit * 0.65):
         warnings.append(
             f"Draft uses only {total_words} of {request.word_limit} available words. "
-            "If more verified evidence is available, strengthen the Evidence Bank rather than padding the statement with unsupported detail."
+            "Review omitted criteria and linked evidence before submitting. A shorter draft may reflect drafting or validation limits, not missing experience."
         )
     if not paragraphs:
         warnings.append("No Strong or Partial matched evidence is available to build a supported draft.")
+
+    # Operational metadata only; never log draft text or applicant evidence.
+    logger.warning("application_builder completed generated=%s provider=%s words=%d paragraphs=%d",
+                   bool(paragraphs), provider, total_words, len(paragraphs))
 
     return {
         "ok": True,

@@ -155,8 +155,9 @@ def semantic_application_draft(
     target_min, target_max = _word_target(word_limit)
     if application_type == "cover_letter":
         style_instruction = (
-            "Write a concise professional UK cover letter in first person. Open with a short role-focused introduction, "
-            "use grounded evidence to show fit against the strongest supported requirements, and end with a brief professional close. "
+            "Write the body of a concise professional UK cover letter in first person. "
+            "Use grounded evidence to show fit across the supported essential requirements. "
+            "Return substantive evidence-bearing body paragraphs only; the server adds neutral opening and closing where needed. Never attach evidence IDs to generic greetings or closing remarks. Explain how demonstrated skills transfer to the target role without claiming direct sector experience. "
             "Do not invent motivation, qualifications or experience."
         )
     elif application_type == "statement_of_suitability":
@@ -185,10 +186,12 @@ def semantic_application_draft(
                 f"When the supplied evidence contains enough useful detail, aim for approximately {target_min}-{target_max} words in total, while never exceeding the {word_limit}-word limit. "
                 "Treat that range as a quality target, not permission to add filler: if the evidence cannot genuinely support that length, write a shorter answer. "
                 "Spend the word budget on concrete actions, decision rationale, trade-offs, stakeholder handling, outcomes and reflection that are directly supported by cited facts. "
-                "Prioritise supported essential criteria before desirable criteria. Do not waste words restating vacancy criteria. "
+                "Prioritise supported essential criteria before desirable criteria. Plan coverage across all supported essentials before writing; use partial evidence only for the specific supported aspect. "
+                "Do not waste words restating vacancy criteria. Keep evidence titles, fact IDs, source labels, audit notes and parenthetical citations out of text; supply them only through structured metadata. "
+                "Do not repeat limitations of the Evidence Bank inside the applicant-facing prose. Translate demonstrated skills into the target role without asserting unverified experience or motivation. "
                 "For every paragraph, cite only supporting_fact_ids supplied in the Evidence Card data. "
                 "EVERY paragraph must cite at least one supporting fact whose field is actions, task, or authority_context; context/title/outcome alone is not sufficient. "
-                "If a paragraph contains any number, date, percentage, duration, quantity or other numeric claim, cite the exact fact containing that number. "
+                "Prefer qualitative wording when exact figures are not necessary. Do not add or convert numbers, dates, percentages, durations, grades or quantities. If a numeric claim is necessary, reproduce the source number and adjacent unit verbatim and cite that exact fact. "
                 "If a paragraph describes ownership, approval, leadership, management, supervision or decision authority, cite the exact authority_context or action fact that supports that wording. "
                 "Use enough cited facts to support the actual claims in the paragraph, not merely the general topic. "
                 "Use natural UK English and professional prose. Avoid generic filler and do not mention AI or JobSleuth."
@@ -246,6 +249,13 @@ def semantic_application_draft(
             if any(evidence_id not in allowed_ids for evidence_id in paragraph["evidence_ids"]):
                 rejection_reasons["evidence_requirement_mismatch"] += 1
                 continue
+            # A requirement needs its own linked action/task/authority fact, not
+            # merely a card belonging to some other requirement in this paragraph.
+            action_cards = {fact["evidence_id"] for fact in paragraph["supporting_facts"]
+                            if fact["field"] in {"actions", "task", "authority_context"}}
+            if any(not (allowed_by_requirement[index] & action_cards) for index in indices):
+                rejection_reasons["missing_requirement_action_fact"] += 1
+                continue
             validated.append(paragraph)
 
         if not validated:
@@ -256,6 +266,10 @@ def semantic_application_draft(
                 dict(rejection_reasons),
             )
             return None, f"no_validated_paragraphs_{dominant_reason}"
+        covered = {index for paragraph in validated for index in paragraph["requirement_indices"]}
+        logger.warning("application_ai validation returned=%d accepted=%d supported=%d covered=%d rejected=%s",
+                       min(len(raw_paragraphs), 8), len(validated), len(supported_indices),
+                       len(covered), dict(rejection_reasons))
         return validated, "ok"
     except Exception as exc:
         error_name = type(exc).__name__
