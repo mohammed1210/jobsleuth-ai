@@ -318,6 +318,8 @@ def test_introductory_prose_cannot_hide_an_unsupported_authority_claim(record, p
     ("I didn't compare quotations and then personally approved the purchase.", True),
     ("I not only compared offers but also approved the purchase.", True),
     ("The purchase was personally approved by me.", True),
+    ("The purchase had already been approved by me.", True),
+    ("The purchase was reviewed by me and I personally approved it.", True),
     ("I approved the purchase without seeking a second opinion.", True),
     ("I did not approve the purchase.", False),
     ("I, without approving the purchase, compared quotations.", False),
@@ -327,6 +329,12 @@ def test_introductory_prose_cannot_hide_an_unsupported_authority_claim(record, p
     ("The purchase was never approved by me.", False),
     ("The purchase never was approved by me.", False),
     ("The purchase wasn't approved by me.", False),
+    ("The purchase had not been approved by me.", False),
+    ("No purchases were approved by me.", False),
+    ("Neither purchase was approved by me.", False),
+    ("None of the purchases were approved by me.", False),
+    ("The purchase was reviewed by me and approved afterwards.", False),
+    ("The purchase would have been approved by me.", False),
     ("I didn't review or approve the purchase.", False),
     ("I reviewed the quotations but approved no purchases.", False),
     ("I reviewed the quotes while the team approved the purchase.", False),
@@ -358,6 +366,27 @@ def test_purchase_approval_polarity_and_actor_apply_to_both_draft_and_evidence(p
     assert validate(comparison, prose) == ("authority_upgrade" if claimed else "ok")
     assert validate(prose, approval) == ("ok" if claimed else "authority_upgrade")
     assert validate(approval, prose) == "ok"
+
+
+@pytest.mark.parametrize(("record", "prose", "reason"), [
+    ("The pack was checked by me and delivered before noon.",
+     "I checked the pack and delivered it before noon.", "delivery_actor_upgrade"),
+    ("No packs were delivered by me.", "I delivered the pack before noon.", "delivery_actor_upgrade"),
+    ("I checked the pack.", "The pack had been delivered by me before noon.", "delivery_actor_upgrade"),
+    ("I checked the pack.", "The pack was not delivered by me before noon.", "ok"),
+    ("I checked the pack.", "I confirmed the pack was delivered by me before noon.", "delivery_actor_upgrade"),
+    ("I checked the pack.", "I confirmed the pack had not been delivered by me before noon.", "ok"),
+    ("The pack was checked by me and I delivered it before noon.", "I delivered the pack before noon.", "ok"),
+    ("The pack had been delivered by me before noon.", "I delivered the pack before noon.", "ok"),
+])
+def test_passive_attribution_in_delivery_checks(record, prose, reason):
+    card = ApplicationEvidence(id="delivery", actions=[record], outcome="The pack was delivered before noon.")
+    assert validate_ai_paragraph_detailed({
+        "text": prose,
+        "requirement_indices": [0],
+        "evidence_ids": [card.id],
+        "supporting_facts": [{"evidence_id": card.id, "field": "actions", "text": record}],
+    }, {card.id: card}, 1)[1] == reason
 
 
 @pytest.mark.parametrize(("action", "supported"), [

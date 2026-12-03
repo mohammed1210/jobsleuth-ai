@@ -47,11 +47,6 @@ _PARTICIPIAL_HANDOFF = re.compile(
 _HANDOFF_MODIFIERS = re.compile(
     rf"\b{_MODIFIERS}(?=(?:{'|'.join(sorted(_HANDOFF_VERBS))})\b)", re.I,
 )
-_PASSIVE_FIRST_PERSON_HANDOFF = re.compile(
-    rf"\b(?:was|were|been)\s+{_MODIFIERS}({'|'.join(sorted(_HANDOFF_VERBS))})\b\s+{_MODIFIERS}by me\b",
-    re.I,
-)
-
 _PERSONAL_HANDOFF_RESPONSIBILITY = re.compile(
     rf"\bI\s+{_MODIFIERS}(?:was responsible for|took responsibility for|took ownership of)\s+"
     rf"({'|'.join(_HANDOFF_PARTICIPLES)})\b",
@@ -183,7 +178,6 @@ def _handoff_actor_preserved(
         lambda match: "I " + _HANDOFF_PARTICIPLES[match[1].casefold()], _normalise_handoff(paragraph),
     )
     claimed = claimed_authority_verbs(prose, _HANDOFF_VERBS)
-    claimed.update(match[1].casefold() for match in _PASSIVE_FIRST_PERSON_HANDOFF.finditer(prose))
     if not claimed:
         return True
 
@@ -197,7 +191,6 @@ def _handoff_actor_preserved(
             if fact["evidence_id"] == evidence_id and fact["field"] in {"actions", "authority_context", "outcome"}:
                 source = _normalise_handoff(fact["text"])
                 owned.update(owned_authority_verbs(source, _HANDOFF_VERBS, allow_fragments=fact["field"] == "actions"))
-                owned.update(match[1].casefold() for match in _PASSIVE_FIRST_PERSON_HANDOFF.finditer(source))
         if claimed - owned:
             return False
     return True

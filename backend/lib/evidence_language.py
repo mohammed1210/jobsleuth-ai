@@ -24,8 +24,9 @@ _ADJUNCT_JOIN = re.compile(_ADJUNCT, re.I)
 _FIRST_PERSON = re.compile(r"\bI(?:\s+|$)", re.I)
 _INTRO = re.compile(r"^(?:at|during|for|in|on|throughout|with)\b", re.I)
 _CONTRAST = {"but", "whereas", "yet"}
-_MODAL = re.compile(r"^(?:can|could|may|might|must|shall|should|will|would)(?:n't)?\b", re.I)
-_NEGATED_OBJECT = re.compile(r"^(?:no|neither|nor)\b", re.I)
+_MODAL_WORD = r"(?:can|could|may|might|must|shall|should|will|would)(?:n't)?"
+_MODAL = re.compile(rf"^{_MODAL_WORD}\b", re.I)
+_NEGATED_ARGUMENT = re.compile(r"^(?:no|neither|nor|none|not (?:a|any|one))\b", re.I)
 _MODIFIER = r"(?:then|later|also|still|already|ever|just|myself|[a-z]+ly)"
 _POLARITY = r"(?:not(?!\s+only\b)|never|no longer)"
 _PREDICATE = re.compile(
@@ -40,8 +41,11 @@ _NEW_ACTION = re.compile(r"^(?:then|later|subsequently|afterwards)\b")
 _FINITE_WORD = re.compile(r"\b[a-z]+(?:ed|n't)\b")
 _OTHER_SUBJECT = re.compile(r"^(?:the|this|that|my|our|it|he|she|we|they|you)\b")
 _PASSIVE_BY_ME = re.compile(
-    rf".+?\s+(?P<prior_negation>{_POLARITY}\s+)?(?:was|were|is|are)(?P<contracted>n't)?\s+"
-    rf"(?P<predicate>(?:(?:{_MODIFIER}|{_POLARITY})\s+)*[a-z]+)\s+by me$",
+    rf"(?P<subject>.+?)\s+(?P<modal>{_MODAL_WORD}\s+)?(?P<aux>(?:{_POLARITY}\s+)?"
+    rf"(?:(?:was|were|is|are)(?:n't)?|(?:has|have|had)(?:n't)?\s+"
+    rf"(?:(?:{_MODIFIER}|{_POLARITY})\s+)*been))\s+"
+    rf"(?:(?:{_MODIFIER}|(?P<negation>{_POLARITY}))\s+)*(?P<verb>[a-z]+)\s+"
+    rf"(?:{_MODIFIER}\s+)*by me(?:\s+.*)?$",
 )
 _OPENING_PARTICIPLE = re.compile(r"^[a-z]+ing\b")
 _IRREGULAR = {"led", "made", "took", "set", "gave", "held", "oversaw", "wrote", "ran", "sent"}
@@ -92,17 +96,32 @@ def _first_person_verbs(
             ))
             adjunct = adjunct and not after_opening
             predicate = clause[subject.end():] if subject and explicit else clause
-            if not explicit and (passive := _PASSIVE_BY_ME.fullmatch(clause)):
-                explicit = True
-                predicate = passive["predicate"]
-                if passive["prior_negation"] or passive["contracted"]:
-                    predicate = f"not {predicate}"
+            continuing_embedded = embedded is not None and not join.startswith(",") and not explicit
+            guarded = _CONDITIONAL_JOIN.fullmatch(next_relation)
+            passive = _PASSIVE_BY_ME.fullmatch(clause)
+            if passive and (not explicit or generated):
+                # Generated prose can assert an embedded handoff or approval
+                # even when its main predicate is a different personal action.
+                embedded_assertion = (not explicit or (
+                    not _MODAL.match(predicate) and not has_negation(passive["subject"])
+                ))
+                if (embedded_assertion and passive["verb"] in verbs and not guarded and not passive["modal"]
+                        and not passive["negation"] and not _PREDICATE_NEGATION.search(passive["aux"])
+                        and not _NEGATED_ARGUMENT.match(passive["subject"])):
+                    found.add(passive["verb"])
+            if passive and not explicit:
+                # An agent in a passive predicate does not become the subject
+                # of the next coordinated predicate.
+                if adjunct or continuing_embedded:
+                    embedded = (False, "")
+                else:
+                    main, embedded = (False, ""), None
+                continue
             if explicit and not adjunct and not predicate:
                 # The subject can precede a comma-delimited modifier.
                 main, embedded = (True, ""), None
                 continue
 
-            continuing_embedded = embedded is not None and not join.startswith(",") and not explicit
             owned, negated_chain = embedded if continuing_embedded else main
             if _MODAL.match(predicate):
                 if not adjunct:
@@ -133,8 +152,8 @@ def _first_person_verbs(
             elif (continuation and not explicit and not head["aux"] and relation not in _CONTRAST
                   and not _NEW_ACTION.match(predicate) and (relation == "or" or not inflected or negated_chain == "finite")):
                 scope = negated_chain
-            local_negation = scope or _NEGATED_OBJECT.match(obj)
-            if candidate and verb in verbs and not local_negation and not _CONDITIONAL_JOIN.fullmatch(next_relation):
+            local_negation = scope or _NEGATED_ARGUMENT.match(obj)
+            if candidate and verb in verbs and not local_negation and not guarded:
                 found.add(verb)
 
             chain = (bool(candidate and (inflected or head["aux"] or verb in verbs)
