@@ -48,7 +48,7 @@ _FINITE_WORD = re.compile(r"\b[a-z]+(?:ed|n't)\b")
 _OTHER_SUBJECT = re.compile(r"^(?:the|this|that|my|our|it|he|she|we|they|you)\b")
 _PASSIVE = re.compile(
     rf"(?P<subject>.+?)\s+(?P<modal>{_MODAL_WORD}\s+)?(?P<aux>(?:{_POLARITY}\s+)?"
-    rf"(?:(?:was|were|is|are|be)(?:n't)?|(?:has|have|had)(?:n't)?\s+"
+    rf"(?:(?:was|were|is|are)(?:n't)?|(?P<bare_be>be)|(?:(?P<bare_have>have)|has|had)(?:n't)?\s+"
     rf"(?:(?:{_MODIFIER}|{_POLARITY})\s+)*been))\s+"
     rf"(?P<predicate>.+)$",
 )
@@ -149,16 +149,28 @@ def _first_person_verbs(
             direct_passive = bool(passive and (not explicit or passive["subject"] == "i"))
             passive_continuation = bool(not explicit and not adjunct and prior.passive)
             shared_auxiliary = None
-            if passive_continuation and not passive:
+            if passive_continuation:
                 shared_auxiliary = _PASSIVE.fullmatch(f"it {clause}")
-                passive = shared_auxiliary
+                if shared_auxiliary and shared_auxiliary["subject"] == "it":
+                    passive = shared_auxiliary
+                else:
+                    shared_auxiliary = None
             if (passive and (direct_passive or generated)) or passive_continuation:
                 passive_predicate = passive["predicate"] if passive else clause
                 passive_head = _PREDICATE.fullmatch(passive_predicate)
                 if passive_head and _past_form(passive_head["verb"]):
                     scope = _passive_scope(passive, subject if explicit else None) if passive else prior.passive
                     if shared_auxiliary:
-                        scope = scope._replace(subject_negated=prior.passive.subject_negated)
+                        # A repeated bare auxiliary still depends on the
+                        # original finite auxiliary for tense and modality.
+                        nonfinite = bool(shared_auxiliary["bare_be"] or shared_auxiliary["bare_have"])
+                        scope = scope._replace(
+                            subject_negated=prior.passive.subject_negated,
+                            hypothetical=scope.hypothetical or (nonfinite and prior.passive.hypothetical),
+                            verb_negated=scope.verb_negated or (
+                                nonfinite and relation not in _CONTRAST and prior.passive.verb_negated
+                            ),
+                        )
                     negated_antecedent = relative and _NEGATED_ARGUMENT.match(parts[index - 2].strip())
                     verb_negated = (
                         (scope.verb_negated and (passive or relation not in _CONTRAST))
@@ -218,8 +230,9 @@ def _first_person_verbs(
                   and (relation == "or" or not inflected or prior.active_negation == "finite")):
                 scope = prior.active_negation
             local_negation = scope or _NEGATED_ARGUMENT.match(obj)
+            finite = head["aux"] != "have" if head["aux"] else inflected
             hypothetical = (continuation and not explicit and prior.active_hypothetical
-                            and (relation not in _CONTRAST or not (inflected or head["aux"])))
+                            and (relation not in _CONTRAST or not finite))
             if candidate and verb in verbs and not (local_negation or guarded or hypothetical):
                 found.add(verb)
 
