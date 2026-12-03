@@ -14,6 +14,15 @@ _ABSENT_ERRORS = re.compile(
 )
 _FIRST_PERSON_ACTION = re.compile(r"\bI\s+(?:(?:then|later|also|[a-z]+ly)\s+){0,4}([a-z]+)\b", re.I)
 _NEW_FIRST_PERSON_CLAUSE = re.compile(r"(?:,\s*|\s+)(?:and|but|whereas)\s+(?=I\s+)", re.I)
+# A comma-delimited "which" modifier about an object can carry its own
+# negation. Leave modifiers mentioning an explicit candidate unchanged.
+_WHICH_QUALIFIER = re.compile(r",\s*which\b[^,]+", re.I)
+_CANDIDATE_SUBJECT = re.compile(r"\bI\b", re.I)
+# This bounded outcome modifier describes the limit, not the candidate's action.
+_WITHOUT_EXCEEDING_QUALIFIER = re.compile(
+    r"\s+without\s+exceeding\b[^,]*?(?=,|$|\s+(?:and|but|whereas|or)\b)",
+    re.I,
+)
 _BOUNDARY = re.compile(r"[.!?;\n]+")
 _COORDINATOR = re.compile(r",\s*(?:and\s+)?|\s+and\s+", re.I)
 _HEAD = re.compile(r"^(?:(i)\s+)?(?:(?:then|personally|directly)\s+)*([a-z]+)(?:\s+(.*))?$", re.I)
@@ -58,17 +67,27 @@ def owned_authority_verbs(text: str, verbs: set[str], *, allow_fragments: bool =
     return found
 
 
+def _without_unrelated_negation(match: re.Match[str]) -> str:
+    qualifier = match[0]
+    return "" if has_negation(qualifier) and not _CANDIDATE_SUBJECT.search(qualifier) else qualifier
+
+
 def claimed_authority_verbs(text: str, verbs: set[str]) -> set[str]:
     """Find generated first-person claims even after an introductory phrase."""
     claimed = set()
     for clause in _NEW_FIRST_PERSON_CLAUSE.split(text):
-        for action in affirmative_action_clauses(clause):
-            first_person_actions = list(_FIRST_PERSON_ACTION.finditer(action))
-            if not first_person_actions:
-                continue
-            # A following explicit first-person verb can be direct even when
-            # the opening phrase also mentions something the candidate did.
-            claimed.update(match[1].casefold() for match in first_person_actions if match[1].casefold() in verbs)
-            first_verb = first_person_actions[0].start(1)
-            claimed.update(owned_authority_verbs(f"I {action[first_verb:]}", verbs))
+        for sentence in _BOUNDARY.split(clause):
+            # Exclude this unrelated qualifier, but retain independently
+            # coordinated actions and any subsequent explicit candidate clause.
+            candidate = _WHICH_QUALIFIER.sub(_without_unrelated_negation, sentence)
+            candidate = _WITHOUT_EXCEEDING_QUALIFIER.sub("", candidate)
+            for action in affirmative_action_clauses(candidate):
+                first_person_actions = list(_FIRST_PERSON_ACTION.finditer(action))
+                if not first_person_actions:
+                    continue
+                # A following explicit first-person verb can be direct even when
+                # the opening phrase also mentions something the candidate did.
+                claimed.update(match[1].casefold() for match in first_person_actions if match[1].casefold() in verbs)
+                first_verb = first_person_actions[0].start(1)
+                claimed.update(owned_authority_verbs(f"I {action[first_verb:]}", verbs))
     return claimed
