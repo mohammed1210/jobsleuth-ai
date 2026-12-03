@@ -1,83 +1,66 @@
-# Vacancy expansion preflight — 24 November 2026
+# Vacancy expansion and infrastructure readiness
 
-Scope: research and read-only contract verification. No new live provider, database
-write, paid service, scheduler or credentials. Current main includes the DfE pilot
-and the guided Apply UX is being developed separately in PR #108.
+Reviewed 3 December 2026 against `main` at `b4de99090ef1eb0c00d54cfa9c753d2838c57a96`.
 
-## Stage 1: DfE refresh safety (#100)
+## Vacancy source comparison
 
-Reviewed backend/lib/dfe_ingestion.py, backend/scripts/ingest_dfe.py and
-ops/supabase/STAGE4_DFE_FEED.md. The latter records 100 imported pilot rows on
-23 November, 96 expanded descriptions, and 72 salary texts. These are historical
-verified counts, not a fresh production query. Existing code checks metadata
-consistency, unique source IDs, and persistence before absence expiry. Partial
-page-one pilot cannot deactivate absent jobs; published closing time remains
-independent via live_jobs.
+The rights column reflects the cited publisher documentation. Unknown values require confirmation before a feed is enabled. A searchable endpoint, posting specification or visible advert establishes technical availability. Each provider's terms determine which fields JobSleuth may display, cache or send for processing.
 
-Do not relax the full-scan check merely to increase counts. The provider's
-publish_on-only sort can shift across page boundaries (#100). Request a
-supported stable cursor, deterministic tie-break or snapshot contract. If not
-available, design a separately approved bounded upsert-only refresh and
-individual official detail checks; never infer withdrawal from a partial scan.
-Verify concurrent-run safety, daily rate limits, repeated full scans and
-failure handling before scheduling. Review source expiry without touching
-saved jobs or user evidence. Issue #100 remains open.
+| Source and UK coverage | Official access and reliability | Commercial display, redistribution and attribution | Quota, cost and decision |
+| --- | --- | --- | --- |
+| **DfE Teaching Vacancies** · England state-funded schools and FE | Public JSON JobPosting API with a real JobSleuth Referrer, up to 100 per page. Page one and individual detail were validated previously. Full offset scan overlapped under publication-date sorting [in #100](https://github.com/mohammed1210/jobsleuth-ai/issues/100). | OGL v3 permits reuse subject to exclusions, source and licence acknowledgement, and DfE's prohibition on charging for contacting, interviewing or hiring respondents to reused listings. Keep vacancy discovery and the original link free. | Free reuse and keyless API. Numeric request limit and SLA unverified. Existing pilot is the first inventory priority. [DfE terms](https://teaching-vacancies.service.gov.uk/pages/terms-and-conditions), [API controller](https://github.com/DFE-Digital/teaching-vacancies/blob/main/app/controllers/api/vacancies_controller.rb), [OGL v3](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/) |
+| **Himalayas** · remote roles available to candidates in the UK | Documented JSON GB search, cursor browse and per-job closure endpoint. Search pages can move. Search caches up to an hour, browse up to two hours and detail about 15 minutes. PR #109 CI returned 20 timestamp-unexpired records on 28 November. | Clause 113 permits commercial display on JobSleuth, encourages caching, requires timely expiry removal, visible linked Himalayas credit and the unchanged `applicationLink`. Onward syndication and JobPosting export are prohibited. Processor use and post-expiry retention need clarification. | Free keys available. 60 requests/min and 10,000 per UTC day per account, shared across its keys. Anonymous search has a shared allowance. Respect 429 and Retry-After. Next new-source candidate. [Terms, clause 113](https://himalayas.app/terms), [API reference](https://himalayas.app/docs/remote-jobs-api), [OpenAPI](https://himalayas.app/docs/openapi.json), [CI result](https://github.com/mohammed1210/jobsleuth-ai/actions/runs/46167516245/job/141048231918) |
+| **NHS Jobs** · UK healthcare, with NHSBSA coverage and trust participation to verify | NHSBSA documents self-serve XML/RSS for employer sites and intranets and integration with national boards. The ATS API sends listings into NHS Jobs. Employer feed filters and a configurable page size up to 100 are documented. | National third-party ingest, commercial republication, storage, attribution and processor terms have not been confirmed for JobSleuth. An employer feed could be considered with specific publisher and employer permission. | National access cost, quotas and service commitments unverified. Pursue approved partner route first. [NHSBSA integrations](https://www.nhsbsa.nhs.uk/about-nhs-jobs/nhs-jobs-integration-and-benefits), [NHSBSA feed update](https://www.nhsbsa.nhs.uk/sites/default/files/2025-10/NHS%20Jobs%20newsletter%20-%20issue%2089%20-%20October%202025.pdf), [Official contact](https://www.nhsbsa.nhs.uk/contact-nhs-jobs) |
+| **Civil Service Jobs** · UK government roles | GOV.UK identifies Civil Service Jobs data as OGL and promotes JobPosting. An authorised bulk feed, stable IDs and withdrawal contract were not located. Direct page links are allowed under site terms. | The generic Crown copyright notice for the site describes narrower reuse, with separate third-party exclusions. Confirm the dataset and fields covered by the advertised OGL, attribution and commercial terms before ingesting. | Feed price, rate and uptime unverified. Request the official outbound route. [GOV.UK publishing standard](https://www.gov.uk/government/publications/open-standards-for-government/publishing-vacancies-online-standards-profile--2), [Site terms](https://static.civilservicejobs.service.gov.uk/company/nghr/civilservice/termandcond.html), [Copyright notice](https://static.civilservicejobs.service.gov.uk/company/nghr/civilservice/crowncopy.html) |
+| **Reed** · broad UK commercial inventory | Jobseeker search and detail APIs with a registered key. Search supports skip/take with up to 100 per response; some adverts hide salary. Offset completeness and operational reliability remain untested. | Jobseeker API documentation gives an access route. Obtain explicit commercial display, caching, retirement, attribution and application-link terms. | Request quota and commercial price unverified. The recruiter-use quota in unrelated terms does not establish the Jobseeker API quota. [Jobseeker API](https://www.reed.co.uk/developers/jobseeker), [Reed terms](https://www.reed.co.uk/policies) |
+| **Indeed** · broad UK reach | Partner Job Sync API and XML are for publishing to Indeed. Publisher JavaScript is documented under Indeed PLUS for Japan. A supported UK outbound inventory API for JobSleuth was not verified. | Partner rights are scoped to the agreement and integration documentation. A UK licence, field-level reuse and attribution would need Indeed approval. | UK outbound quota, cost and reliability unverified. Hold. [Partner docs](https://docs.indeed.com/), [Publisher plug-in](https://docs.indeed.com/indeed-plus/publisher-js-plugin), [Partner developer agreement](https://docs.indeed.com/legal-terms/developer-agreement) |
+| **Adzuna** · broad UK commercial inventory | Keyed `gb` page-number search. Result links use the provider redirect. Distinguish estimated and employer-advertised salary. Availability and freshness for JobSleuth remain untested. | Commercial evaluation is limited to 14 days. Ongoing revenue- or lead-generating use requires a licence. Label every advert with the linked Adzuna credit specified in terms. Removal on termination and additional obligations for estimated salary apply. | Free evaluation key. Current quotas depend on account and plan; commercial fee, retention and service commitment require a licensing discussion. Defer under the cost restriction. [Search API](https://developer.adzuna.com/docs/search), [Terms](https://developer.adzuna.com/docs/terms_of_service) |
+| **Greenhouse** · opted-in UK employers | Public per-board JSON GET lists posts and returns source URLs. Detail may include a deadline. Docs say requests may be limited. Main already contains a board-allowlisted adapter and synthetic tests. | Board API is designed for employers' career pages. Document employer-approved scope, text and attribution or use an agreed partner feed. Keep source URLs and employer credit. | GET uses no key. Numeric limit, fees for third-party use and SLA unverified. Reuse the existing adapter when an employer is approved. [Job Board API](https://docs.greenhouse.io/job-board), [Partner jobs API](https://docs.greenhouse.io/candidate-ingestion.html) |
+| **Lever** · opted-in UK employers | Public per-company POSTINGS API, global and EU hosts. Use skip/limit, stable posting ID and provider `applyUrl`. Public listing access and the documented application POST limit are separate. | Documentation acknowledges third-party scraping of published postings. Obtain employer and provider permission for commercial redistribution, storage and credit before use. | GET limit, fees and service commitments unverified. Seek employer opt-in before implementing a writer. [Lever Postings API](https://github.com/lever/postings-api) |
+| **DfE Find an Apprenticeship** · England | Display Advert API v2 with third-party registration and server-side key. Supports multi-location adverts and explicitly recommends periodic local caching. Use the version header and provider destination URLs. | Syndication and storage for display are documented. Confirm the commercial context, attribution, purge requirements and optional AI processing before using real ads. | 150 requests per five minutes. No fee published in reviewed docs. No key obtained or live read. Strong England-specific candidate after access and terms confirmation. [Developer hub](https://developer.apprenticeships.education.gov.uk/), [API v2](https://developer.apprenticeships.education.gov.uk/Documentation/display-advert-api-v2), [Terms](https://developer.apprenticeships.education.gov.uk/third-party-accounts/terms-conditions) |
+| **We Work Remotely** · worldwide remote roles with narrower UK eligibility | Public category and all-jobs RSS. Review UK eligibility, stable identity, link freshness and closing semantics before any importer. | Feed guidance permits use with links back to the source. Commercial storage duration, withdrawal and AI scope remain unverified. | No feed key advertised. Numeric quotas and SLA unverified. Lower priority than Himalayas. [Official RSS guidance](https://weworkremotely.com/remote-job-rss-feed) |
+| **DWP Find a Job** and **myjobscotland** · UK and Scottish public-sector coverage | DWP publishes an employer bulk-upload guide. Myjobscotland names approved distribution partners. Neither establishes an outbound integration for JobSleuth. | Pursue licensed partner distribution. Myjobscotland states it may ask unauthorised scrapers and aggregators to remove jobs. | Outbound terms, fees, limits and reliability unverified. Hold. [DWP employer guide](https://www.gov.uk/government/publications/advertise-your-vacancies/find-a-job-guide-for-employers), [myjobscotland disclaimer](https://api.myjobscotland.gov.uk/disclaimer) |
 
-## Stage 2: source permissions register
+## Candidate implementation and regression evidence
 
-Reviewed official documentation on 24 November 2026. A documented right to
-display does not automatically establish permission to forward raw adverts to
-a third-party AI processor or retain them indefinitely.
+- Reconciled [draft PR #109](https://github.com/mohammed1210/jobsleuth-ai/pull/109) based on `ec4f76a` with current main in its existing local branch. An isolated merge-tree check found no conflicts on either outstanding PR. The remote PR remains available at its previous head. That head has a Vercel preview check, so the local follow-up was kept off the remote to avoid triggering potentially billable hosting activity. The original [one-page read-only CI job](https://github.com/mohammed1210/jobsleuth-ai/actions/runs/46167516245/job/141048231918) ran successfully and emitted aggregate counts of 20 unexpired and zero expired. It exercised the earlier parser.
+- The Himalayas adapter normalises source GUID, attribution, advertised country/timezone constraints, pay bounds with original period and currency, and the exact provider application URL. It excludes country-ineligible and expired rows from the in-memory result, deduplicates by GUID and selects the newest provider update. A conflicting equal-version record stops the sample. The separate detail method checks a fixed publisher URL and distinguishes explicit closure from an unknown vacancy. Geographic eligibility is independent of timezone fit or right-to-work. Search results cannot authorise withdrawal expiry.
+- From `backend/`, `python -m scripts.probe_himalayas` fetches one GB page. `--pages` accepts up to five, with two seconds between sequential requests. It stops on an empty page or the requested cap. A 429 stops the run and reports a numeric Retry-After when supplied. It emits aggregate counts, stop reason and duration, or a classified failure. It has no storage, scheduler, candidate data path or AI call.
+- DfE and Himalayas share a bounded streaming JSON reader that rejects redirects. The DfE full scan rejects repeated IDs even when the distinct count matches publisher metadata. The existing DfE pilot remains upsert-only, and advertised expiry is enforced independently by the existing database view. The unstable ordering in #100 remains unresolved.
+- Main baseline passed 335 backend tests. The vacancy candidate passed 348 backend tests with 28 subtests, including 11 Himalayas tests in the probe's standalone CI command. The unchanged frontend passed 47 tests and its local production build. The disposable Postgres 16 bootstrap, RLS, provider key, live expiry and saved-history checks passed. The workspace proxy denied direct Himalayas and DfE requests. A fresh returned-payload check against the new parser remains open.
 
-| Source | Display / storage | Remaining gates |
+## Repository and backlog assessment
+
+- Three open PRs were present on review. [#126](https://github.com/mohammed1210/jobsleuth-ai/pull/126) belongs to the release-validation workstream, [#109](https://github.com/mohammed1210/jobsleuth-ai/pull/109) is the vacancy draft, and [#90](https://github.com/mohammed1210/jobsleuth-ai/pull/90) is the billing candidate. Main already contains authenticated Stripe checkout and portal from #89, verified entitlement reads from #91, Greenhouse/DfE ingestion, guided Apply from #108, and the daily regression workflow from #92. Existing Apply and matching issues #106, #116 and #118 stay with their current workstream. [Open PRs](https://github.com/mohammed1210/jobsleuth-ai/pulls), [Open issues](https://github.com/mohammed1210/jobsleuth-ai/issues)
+- Reconcile #9 with #109 as the data feasibility record and keep #100 as the full-feed gate. #112 is a future consumer of a reliably refreshed inventory. #60 and #48 retain their pilot and review-debt acceptance criteria. Issue #88's old anonymous checkout and portal findings describe pre-#89 code. Its lifecycle and commercial gates remain open. [#9](https://github.com/mohammed1210/jobsleuth-ai/issues/9), [#100](https://github.com/mohammed1210/jobsleuth-ai/issues/100), [#112](https://github.com/mohammed1210/jobsleuth-ai/issues/112), [#88](https://github.com/mohammed1210/jobsleuth-ai/issues/88)
+- Twelve remote branches were inspected. Guided Apply and imported candidate criteria are likely cleanup candidates after their squash merges #108 and #110. Their historical branches still contain non-ancestor commits. Check patch equivalence and deployment pins before archival. The Stage 2 rehearsal branch belongs with closed #95 and the current isolated bootstrap/cutover record. The original monorepo, old Vercel CVE, golden matrix, Parkguard and evidence-import branches need disposition based on unique patches and any retained dependency. No branch deletion or rewrite was needed. [Branches](https://github.com/mohammed1210/jobsleuth-ai/branches), [#95](https://github.com/mohammed1210/jobsleuth-ai/pull/95), [#108](https://github.com/mohammed1210/jobsleuth-ai/pull/108), [#110](https://github.com/mohammed1210/jobsleuth-ai/pull/110)
+- Railway production had one running replica on current main `b4de990`, deployed 29 November, with no pending work and no observed active service alerts. The release-lag symptom in #93 has cleared. The scheduled main run passed anonymous backend health, Jobs, plan denial and frontend home checks. Auto-deploy configuration and authenticated end-to-end checks remain open. [Railway deployment](https://railway.com/project/09aab3e1-24da-4f5c-8cec-7d5bb6e2a89d/service/4dd73119-eeeb-4f89-a165-e4f5a41036f4?id=5fe86c4e-7b3e-4af1-a0e0-903a8d4a93bb), [Scheduled smoke checks](https://github.com/mohammed1210/jobsleuth-ai/actions/runs/47043885549), [#93](https://github.com/mohammed1210/jobsleuth-ai/issues/93)
+- The frontend production dependency audit reported 11 affected packages, including critical advisories against pinned Next.js 16.2.6. Advisories have specific runtime prerequisites. The source review found no `next/image`, `next/og` or `use cache` imports or directives. The cited image and cache advisories identify 16.4.1 as a fixed Next.js version. Deployed exposure and compatibility with a current patched release still need review. Treat this independently of #102's reported browser warning. That warning still needs the exact hostname, safe-browsing and redirect checks before preview sign-in. [Next.js advisory examples](https://github.com/advisories/GHSA-2464-fhr4-w9xw), [Cache advisory](https://github.com/advisories/GHSA-673q-mjm6-r5xr), [#102](https://github.com/mohammed1210/jobsleuth-ai/issues/102)
+
+## Billing readiness and PR #90
+
+**Keep billing activation gated.** PR #90 head `619e58b` verifies signatures, re-reads the subscription around a database revision check, downgrades known inactive states and writes through a service-role-only atomic RPC. An older subscription cannot overwrite a newer stored subscription. Main already exposes an authenticated owner-scoped entitlement read, but the feature flags it returns are not enforced by paid feature routes or usage quotas.
+
+- The four historical review threads on SDK compatibility, role execution, SQL syntax and missing RLS fixtures are addressed by the current source and tests. The SDK minimum is 12.5, SQL checks run under service_role, and the executable CI fixture is present. GitHub reports Backend, Frontend and Atomic Billing CI passing on the current PR head. The local merge rehearsal also passed 351 backend tests. The atomic Postgres 16 harness passed service-role access, public-role denial, concurrency and lifecycle assertions. The branch's shared Supabase fixture files match current main after reconciliation, so the current review can focus on the billing-specific diff. [PR #90](https://github.com/mohammed1210/jobsleuth-ai/pull/90), [Billing SQL CI](https://github.com/mohammed1210/jobsleuth-ai/actions/runs/47083659931), [Backend CI](https://github.com/mohammed1210/jobsleuth-ai/actions/runs/47083659938)
+- **Checkout ownership and repeat purchases.** The checkout route chooses an existing customer if present and otherwise supplies an email. It has no stable first-customer reservation, Stripe idempotency key or guard against a second active subscription. Concurrent initial requests can create two subscriptions or customers. The RPC then rejects customer reassignment, so collection and entitlement can diverge. Reserve one customer per verified user, use idempotency and check existing subscriptions before opening Checkout. Reuse the owned self-service portal for subscription changes. Share one unambiguous price allowlist between checkout and webhook, and define replacement semantics when a later subscription is incomplete. [Checkout route](https://github.com/mohammed1210/jobsleuth-ai/blob/b4de990/backend/routes/stripe_routes.py), [Stripe subscription design](https://docs.stripe.com/billing/subscriptions/design-an-integration), [Idempotent requests](https://docs.stripe.com/api/idempotent_requests), [Customer Portal](https://docs.stripe.com/customer-management/integrate-customer-portal)
+- **Webhook delivery and entitlements.** Event handling should validate the configured Stripe mode/account, cover delayed payments and recovery, bound request work and record an idempotent event outcome with safe diagnostics. Redelivery of the same snapshot currently advances the stored revision and timestamp. A same-second replacement or unversioned legacy row needs a reconciliation path so stale paid access or wrongful downgrade is avoided. Use isolated Stripe Sandbox scenarios for initial payment, trial, delayed confirmation, renewal, failure, recovery, cancellations, competing checkouts, reordered deliveries and cross-account denial. Define plan actions and quotas before gating features server-side and keep vacancy access independent. [Stripe webhooks](https://docs.stripe.com/webhooks), [Billing events](https://docs.stripe.com/billing/subscriptions/webhooks), [PR webhook](https://github.com/mohammed1210/jobsleuth-ai/blob/619e58b/backend/routes/stripe_webhook.py)
+- **Database and release.** Candidate DDL is an ops SQL file and the production table shape, grants, ownership uniqueness, legacy rows and migration history remain unverified. Validate catalog metadata for the exact dedicated Supabase project, rehearse a tracked additive migration with the same service-role privileges, and move to a restricted backend Stripe key with environment-scoped signing secrets. Use a rollback SHA and approved backup before release. Review the GBP catalogue and supported feature copy independently. Test default-off checkout before contemplating activation. No Stripe Sandbox, payment or live database action was needed for this review. [PR release gate](https://github.com/mohammed1210/jobsleuth-ai/blob/619e58b/ops/billing/RELEASE_GATE.md), [Supabase API security](https://supabase.com/docs/guides/api/securing-your-api), [Stripe key security](https://docs.stripe.com/keys-best-practices)
+
+## Updated development roadmap
+
+| Order | Track | Exit condition |
 | --- | --- | --- |
-| Himalayas | Terms clause 113 explicitly permits commercial own-site display; caching encouraged. | Preserve exact applicationLink, link credit to Himalayas, remove expired jobs, no onward syndication including Google Jobs/JobPosting. Confirm AI processor and saved-history retention. |
-| DfE Find an Apprenticeship | Display Advert v2 explicitly recommends retrieving and storing adverts in one's own database. | Owner creates API account and acknowledges terms, backend key, verify AI/commercial context and attribution/retention, respect 150 requests/5 minutes. |
-| YubHub | API declares CC BY 4.0 and free access; source credit required. | Confirm licence chain for employer descriptions, AI processing and timely withdrawal; do not assume all underlying rights. |
-| We Work Remotely | Public RSS permitted with backlinks. | Confirm persistent storage, paid AI assistance, closure and UK eligibility. |
-| NHS Jobs | Official XML/RSS self-serve primarily documented for employers; national job-board sharing supported. | Confirm national third-party access, licence, retention, terms, AI rights and costs. |
-| Civil Service Jobs | GOV.UK publishing standard identifies OGL availability. | Identify authorised actual outbound feed, dataset-specific terms and third-party exclusions. |
-| Reed / Jooble | API documented, commercial scope unresolved for our intended use. | Written rights confirmation before activation. |
-| Indeed | No verified unrestricted download/republication agreement. | No scrape or unofficial scraping API. |
+| P0 | Frontend dependency and preview security | Independently assess affected Next.js surfaces and patch compatibility. Verify the exact #102 preview hostname before using real sign-in. Keep approval and release separate from #126. |
+| P1 | DfE inventory hygiene · #100 | Obtain a supported stable source order or snapshot before full-source missing expiry. Evaluate a bounded upsert-only refresh with individual official close checks while waiting. Keep explicit closing-time behaviour, account isolation and saved-job links covered. |
+| P1 | Himalayas · #109 | Run the updated one-page parser in an authorised CI/operator environment. Check UK/timezone samples and exact link/credit. Confirm processor permission before routing listings into Apply, and settle post-expiry retention. Design staged source-only upserts and removal on explicit expiry/410 before asking for feed activation. |
+| P1 | Billing · #90 and #88 | Fix checkout/customer race and lifecycle gaps, review migration and service-role grants, then verify sandbox purchase, recovery, cancellation and feature enforcement before any commercial release. |
+| P2 | UK expansion · #9 | Obtain apprenticeship display-key terms, pursue NHS and Civil Service approved outbound access, then use existing Greenhouse with vetted employers. Add Lever for employer commitments. Revisit Reed and Adzuna when licensing and forecast costs fit. |
+| P2 | Shared discovery operations · #100 and #112 | Track per-source latest success, volume, duplicates, missing salary/location, closure, throttling and consecutive failures. Gate lifecycle transitions on authoritative close or a complete verified snapshot. Stage and serialise refreshes per source, verify upserts before publishing, preserve saved IDs, and quarantine cross-source duplicate candidates for review. Only consider cross-source suppression on strong identity evidence such as the same employer requisition or verified employer destination. Preserve each source's original link and credit. |
+| P3 | Release accountability · #93 | Record verified auto-deploy mechanics, frontend/backend SHAs, operational ownership and rollback, then close deployment lag with current evidence. |
 
-Official references:
-- https://himalayas.app/api
-- https://himalayas.app/terms (clause 113)
-- https://himalayas.app/docs/openapi.json
-- https://developer.apprenticeships.education.gov.uk/
-- https://developer.apprenticeships.education.gov.uk/Documentation/display-advert-api-v2
-- https://developer.apprenticeships.education.gov.uk/third-party-accounts/terms-conditions
-- https://developer.apprenticeships.education.gov.uk/third-party-accounts/register
-- https://yubhub.co/api/
-- https://weworkremotely.com/remote-job-rss-feed
-- https://www.nhsbsa.nhs.uk/about-nhs-jobs/nhs-jobs-integration-and-benefits
-- https://www.gov.uk/government/publications/open-standards-for-government/publishing-vacancies-online-standards-profile--2
+The permissions requests below are drafts. Source enrolment, payment activation, customer records and live migrations remain subject to their existing release decisions.
 
-### Himalayas first technical milestone
-
-Run from backend: python -m scripts.probe_himalayas
-
-This fetches one official GB-filtered search page without a key and returns
-aggregate counts only. No production database connection or writes. The
-reported unexpired count is based on the advertised expiry time only, not
-proof of current availability or a complete UK catalogue. Search filtering
-comes from the publisher, not independently validated by this probe.
-The web research endpoint request was inaccessible; a real operator/CI
-probe remains required. No live result count asserted.
-
-Before implementing a writer: establish stable GUID semantics (OpenAPI
-example and detail URL prose differ); preserve exact applicationLink and
-source credit, validate salary currency/period, UK location and timezone
-eligibility, sanitize text. Search pages shift; totals are approximate.
-Never expire from absent results alone. Individual official endpoint
-returns 410 for closed jobs; respect that signal and expiryDate. Ensure
-expired listings are removed from public display and assess whether saved
-history needs a minimal tombstone instead of retaining full copied adverts.
-Do not send provider content to external AI until scope is clear; no
-syndication or structured-data export. Rate limits: keyed 60/minute and
-10,000/day; anonymous limits lower. Cache and respect Retry-After.
-
-## Stage 3: permission requests (drafts only, not sent)
+## Draft permission requests
 
 ### NHS Jobs — via official contact page
 https://www.nhsbsa.nhs.uk/contact-nhs-jobs
@@ -115,17 +98,3 @@ would be separate. Please confirm bulk access, storage/refresh limits,
 third-party exclusions, commercial display and user-requested AI analysis,
 and any registration or cost. We do not seek applicant information or
 permission to bypass access controls.
-
-## Release sequence
-
-1. Review this preflight and run fixture tests; independently validate the
-   live one-page Himalayas contract and fix any mismatch.
-2. Resolve Himalayas lifecycle and attribution/AI gates, then implement
-   disabled-by-default adapter on a dedicated reviewed PR.
-3. Owner registers for apprenticeship Display Advert v2 and stores key
-   privately; then run bounded read-only validation.
-4. Send reviewed NHS/Civil Service permission requests only with owner
-   approval. No ingestion until documented permission and release approval.
-5. Resolve DfE #100 before full refresh; no weakening of expiry protections.
-
-No production settings, live data, billing or existing Apply work changed.

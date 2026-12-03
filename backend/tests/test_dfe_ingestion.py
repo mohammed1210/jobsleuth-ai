@@ -152,6 +152,24 @@ def test_duplicate_pages_fail_closed():
             fetch_all(client, NOW)
 
 
+
+def test_duplicate_full_scan_fails_even_if_distinct_count_matches_metadata():
+    pages = [[item("first"), item("shared")], [item("shared"), item("third")]]
+    with client_with_pages(pages, override_meta={"totalPages": 2, "count": 3}) as client:
+        with pytest.raises(FeedError, match="Duplicate DfE posting ID"):
+            fetch_all(client, NOW)
+
+
+def test_feed_redirect_is_blocked_when_the_caller_enables_redirects():
+    def respond(request):
+        assert request.url.host == HOST
+        return httpx.Response(302, headers={"Location": "https://example.com"})
+
+    with httpx.Client(transport=httpx.MockTransport(respond), follow_redirects=True) as client:
+        with pytest.raises(httpx.HTTPStatusError, match="302"):
+            fetch_pilot(client, NOW)
+
+
 def test_changed_source_meta_or_malformed_row_fails_closed():
     with client_with_pages([[item()]], override_meta={"totalPages": 1000, "count": 1}) as client:
         with pytest.raises(FeedError):

@@ -3,6 +3,8 @@ name: Himalayas read-only source preflight
 on:
   pull_request:
     paths:
+      - 'backend/lib/himalayas_ingestion.py'
+      - 'backend/lib/vacancy_feed_http.py'
       - 'backend/scripts/probe_himalayas.py'
       - 'backend/tests/test_himalayas_preflight.py'
       - '.github/workflows/himalayas-preflight.yml'

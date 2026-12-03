@@ -21,6 +21,7 @@ from urllib.parse import urlsplit, urlunsplit
 import httpx
 
 from lib.greenhouse_ingestion import FeedError
+from lib.vacancy_feed_http import get_feed_json
 
 SOURCE = "dfe_teaching_vacancies"
 BOARD = "england"
@@ -222,14 +223,13 @@ def record(raw: object, seen_at: datetime) -> dict:
 
 
 def _page(client: httpx.Client, number: int, now: datetime) -> tuple[list[dict], int, int]:
-    response = client.get(
-        f"https://{HOST}{PATH}", params={"page": number}, timeout=20,
-        headers={"Accept": "application/json", "Referer": PUBLIC_URL},
-    )
-    response.raise_for_status()
-    if len(response.content) > MAX_PAGE_BYTES:
-        raise FeedError("DfE page exceeds safe size limit")
-    data = response.json()
+    try:
+        data = get_feed_json(
+            client, f"https://{HOST}{PATH}", params={"page": number},
+            headers={"Referer": PUBLIC_URL}, max_bytes=MAX_PAGE_BYTES,
+        )
+    except ValueError as exc:
+        raise FeedError("Invalid or oversized DfE JSON response") from exc
     if not isinstance(data, dict) or data.get("openapi") != "3.0.0" or not isinstance(data.get("data"), list):
         raise FeedError("Unexpected DfE API format")
     meta = data.get("meta")
@@ -261,8 +261,8 @@ def fetch_all(client: httpx.Client, now: datetime) -> list[dict]:
             raise FeedError("DfE source changed mid-scan: refuse partial import")
         for row in items:
             key = row["external_id"]
-            if key in by_id and by_id[key] != row:
-                raise FeedError("Conflicting DfE posting IDs across pages")
+            if key in by_id:
+                raise FeedError("Duplicate DfE posting ID in full scan: refuse import/expiry")
             by_id[key] = row
     if len(by_id) != expected:
         raise FeedError("Incomplete, shifting or duplicate DfE pages: refuse import/expiry")
