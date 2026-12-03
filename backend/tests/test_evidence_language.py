@@ -59,6 +59,9 @@ def test_coordination_shares_only_the_correct_voice_actor_and_scope(text, owned)
     pytest.param("could be examined", "but was", True, id="new-finite-factual-conjunct"),
     pytest.param("might have been examined", "but has been", True, id="new-finite-perfect-conjunct"),
     pytest.param("was examined", "but might be", False, id="new-modal-conjunct"),
+    pytest.param("was examined", "but might already have been", False, id="adverb-in-modal-perfect"),
+    pytest.param("could still be examined", "and be", False, id="adverb-in-shared-modal"),
+    pytest.param("might reasonably have been examined", "and have been", False, id="adverb-in-shared-perfect"),
 ])
 def test_coordinated_passive_preserves_scope_until_a_finite_auxiliary(action, opening, continuation, asserted):
     text = f"The order {opening} {continuation} {action} by me."

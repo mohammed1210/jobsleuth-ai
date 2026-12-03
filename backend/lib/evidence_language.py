@@ -31,10 +31,10 @@ _FIRST_PERSON = re.compile(r"\bI(?:\s+|$)", re.I)
 _INTRO = re.compile(r"^(?:at|during|for|in|on|throughout|with)\b", re.I)
 _CONTRAST = {"but", "whereas", "yet"}
 _MODAL_WORD = r"(?:can|could|may|might|must|shall|should|will|would)(?:n't)?"
-_MODAL = re.compile(rf"^{_MODAL_WORD}\b", re.I)
 _NEGATED_ARGUMENT = re.compile(r"^(?:no|neither|nor|none|not (?:a|any|one))\b", re.I)
 _MODIFIER = r"(?:then|later|also|still|already|ever|just|myself|[a-z]+ly)"
 _POLARITY = r"(?:not(?!\s+only\b)|never|no longer)"
+_MODAL = re.compile(rf"^(?:(?:{_MODIFIER}|{_POLARITY})\s+)*{_MODAL_WORD}\b", re.I)
 _PREDICATE = re.compile(
     rf"(?:(?:{_MODIFIER}|not only|{_POLARITY})\s+)*"
     rf"(?:(?P<aux>do(?:es)?|did|ha(?:ve|s|d))(?:\s+|n't\s+))?"
@@ -47,7 +47,8 @@ _NEW_ACTION = re.compile(r"^(?:then|later|subsequently|afterwards)\b")
 _FINITE_WORD = re.compile(r"\b[a-z]+(?:ed|n't)\b")
 _OTHER_SUBJECT = re.compile(r"^(?:the|this|that|my|our|it|he|she|we|they|you)\b")
 _PASSIVE = re.compile(
-    rf"(?P<subject>.+?)\s+(?P<modal>{_MODAL_WORD}\s+)?(?P<aux>(?:{_POLARITY}\s+)?"
+    rf"(?P<subject>.+?)\s+(?P<modal>(?:{_MODIFIER}\s+)*{_MODAL_WORD}\s+)?"
+    rf"(?P<aux>(?:(?:{_MODIFIER}|{_POLARITY})\s+)*"
     rf"(?:(?:was|were|is|are)(?:n't)?|(?P<bare_be>be)|(?:(?P<bare_have>have)|has|had)(?:n't)?\s+"
     rf"(?:(?:{_MODIFIER}|{_POLARITY})\s+)*been))\s+"
     rf"(?P<predicate>.+)$",
