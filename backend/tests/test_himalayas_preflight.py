@@ -191,3 +191,25 @@ class HimalayasPreflightTests(unittest.TestCase):
             check_job(client, guid(), 100)
         with client_for(lambda request: httpx.Response(503)) as client, self.assertRaises(httpx.HTTPStatusError):
             check_job(client, guid(), 100)
+
+
+def test_staging_requires_activation_and_preserves_exact_payload():
+    from dataclasses import replace
+
+    import pytest
+
+    from lib.himalayas_ingestion import Sample
+    from lib.himalayas_staging import prepare_batch
+
+    vacancy = normalize(job(minSalary=12.55, locationRestrictions=["United Kingdom"]))
+    sample = Sample((vacancy,), 1, 1, 0, 0, 0, "page_limit")
+    with pytest.raises(ValueError, match="disabled"):
+        prepare_batch(sample)
+    result, = prepare_batch(sample, enabled=True)
+    assert result["source_url"] == vacancy.source_url
+    assert result["application_url"] == vacancy.application_url
+    assert result["salary"]["minimum"] == "12.55"
+    assert result["countries"] == ("United Kingdom",)
+    foreign = replace(vacancy, eligible_countries=("Canada",))
+    with pytest.raises(ValueError, match="GB eligibility"):
+        prepare_batch(replace(sample, vacancies=(foreign,)), enabled=True)

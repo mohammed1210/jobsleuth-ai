@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - 'backend/lib/himalayas_ingestion.py'
+      - 'backend/lib/himalayas_staging.py'
+      - 'ops/vacancies/**'
       - 'backend/lib/vacancy_feed_http.py'
       - 'backend/scripts/probe_himalayas.py'
       - 'backend/tests/test_himalayas_preflight.py'
@@ -32,3 +34,5 @@ jobs:
         run: python -m unittest discover -s tests -p test_himalayas_preflight.py
       - name: One public page only (no persistence or AI)
         run: python -m scripts.probe_himalayas
+      - name: Synthetic PostgreSQL staging checks
+        run: bash ../ops/vacancies/verify_himalayas_staging.sh
