@@ -6,7 +6,7 @@ import json
 from typing import Any
 
 from lib.settings import settings
-from lib.vacancy_extraction import is_non_requirement_text
+from lib.vacancy_extraction import is_non_requirement_text, is_pure_non_requirement_source
 
 _ALLOWED_CATEGORIES = {"eligibility", "essential", "desirable", "trainable", "practical"}
 _HARD_BLOCKER_CUES = (
@@ -36,7 +36,9 @@ def _validate_item(raw: Any, vacancy_text: str) -> dict[str, Any] | None:
     source = str(raw.get("source_text", "")).strip()
     if category not in _ALLOWED_CATEGORIES or not text or not _source_is_grounded(source, vacancy_text):
         return None
-    if is_non_requirement_text(text) or is_non_requirement_text(source):
+    if is_non_requirement_text(text):
+        return None
+    if is_pure_non_requirement_source(source):
         return None
     try:
         confidence = round(max(0.0, min(1.0, float(raw.get("confidence", 0.7)))), 2)
@@ -81,6 +83,8 @@ def semantic_extract(vacancy_text: str) -> list[dict[str, Any]] | None:
                         "eligibility, essential, desirable, trainable, practical. source_text must "
                         "be copied from the supplied vacancy and must directly support the item. "
                         "Extract actual candidate criteria and genuine work-pattern/eligibility constraints only. "
+                        "Future DBS, reference, occupational health or vetting checks that are conditions of an offer belong in practical, not eligibility; set explicit_blocker false. "
+                        "Keep explicit existing credentials and right-to-work requirements separate. "
                         "Do NOT extract employer culture statements, duties merely describing the job, application dates, "
                         "CV or personal-statement instructions, sift/interview process, presentation instructions, "
                         "contact/help text, reserve-list information, salary text, benefits, behaviour/technical section "
