@@ -232,7 +232,7 @@ def _normalise_import_draft(raw: dict[str, Any], index: int, source_text: str) -
 
 
 def _openai_evidence_import(text: str, filename: str) -> list[EvidenceImportDraft] | None:
-    if not settings.OPENAI_API_KEY:
+    if settings.ISOLATED_STAGING or not settings.OPENAI_API_KEY:
         return None
     source = text[:45000]
     try:

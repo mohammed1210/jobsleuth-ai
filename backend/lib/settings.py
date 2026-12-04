@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     NEXT_PUBLIC_STRIPE_PRICE_INVESTOR: str = "price_investor_xxx"
 
     OPENAI_API_KEY: str | None = None
+    OPENAI_APPLICATION_MODEL: str = "gpt-5-mini"
+    OPENAI_VACANCY_MODEL: str = "gpt-4o-mini"
 
     EMAIL_SERVER: str | None = None
     EMAIL_USER: str | None = None
@@ -37,6 +39,7 @@ class Settings(BaseSettings):
     FRONTEND_URL: str = "http://localhost:3000"
     ALLOWED_ORIGINS: str = ""
     ENABLE_DEBUG_ROUTES: bool = False
+    ISOLATED_STAGING: bool = False
 
 
 settings = Settings()
