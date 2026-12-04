@@ -2,6 +2,7 @@
 
 No mocked identities and no optimistic Pro access while billing storage is down.
 """
+from typing import Literal
 from uuid import UUID
 
 from fastapi import HTTPException
@@ -53,3 +54,12 @@ async def get_entitlements(authorization: str | None) -> dict:
         raise HTTPException(status_code=503, detail="Subscription records require reconciliation")
     plan = resolve_plan(rows[0] if rows else None)
     return {"user_id": user_id, "email": user.get("email", ""), "plan": plan, "features": FEATURES[plan]}
+
+
+async def require_paid_feature(
+    authorization: str | None,
+    feature: Literal["paid_application_support", "advanced_application_support"],
+) -> None:
+    entitlements = await get_entitlements(authorization)
+    if not entitlements["features"].get(feature):
+        raise HTTPException(status_code=403, detail="Your plan does not include this feature")

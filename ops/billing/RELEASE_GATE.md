@@ -10,9 +10,11 @@ The application defaults to disabled Checkout. This candidate has been exercised
 
 ## Entitlement enforcement
 
-The authenticated `/users/me/plan` route already reads the verified user's canonical subscription and exposes the feature decisions. Enforcement still needs product decisions on which server actions are paid, agreed quota rules and explicit treatment of trials and payment grace. Keep vacancy search, original application links and the free Apply workflow available under the existing product rules.
+The authenticated `/users/me/plan` route reads the verified user's canonical subscription. With `BILLING_PAID_ACTIONS_ENABLED=true` and a configured provider, the server requires `paid_application_support` for provider-backed `POST /resume/improve` and `advanced_application_support` for provider-backed `POST /cover-letter`. The guard rechecks the authenticated owner's stored plan before constructing the provider client. It returns 401 for unverified callers, 403 for insufficient entitlement and 503 when storage cannot establish an unambiguous subscription. Active and trialing status qualify under the current plan policy.
 
-For the first approved paid action, use the existing entitlement reader at its API boundary before provider work. Derive the owner from the bearer session and the feature from the route. Missing or ambiguous state must fail closed and stale client claims must have no effect. A quota needs an owner-scoped atomic reservation keyed by the operation ID before incurring usage. Releasing quota after failure and retrying the same operation must preserve the remaining counter. Add tests for Free, each paid tier, a different owner, downgrade, duplicate request, concurrent quota reservations and an unavailable entitlement store. Keep this integration with the owned feature workstream so the checkout patch and PR #126 can be reviewed independently.
+Keep this flag false until the owner approves the proposed route-to-plan mapping, usage caps and provider data-handling terms. Both routes return their existing deterministic fallback when provider access is disabled or unavailable. Vacancy discovery and the guided Apply endpoints retain their existing access. No public pricing claim should advertise these provider actions before approval.
+
+Quota design and enforcement remain a launch gate. Define the per-plan allowances first. Reserve usage atomically by verified account and operation ID before incurring costs, and define how failed or repeated operations are counted. Use [the Sandbox runbook](SANDBOX_LIFECYCLE.md) for lifecycle acceptance and synthetic provider checks.
 
 ## Stripe Sandbox scenarios
 
@@ -20,7 +22,7 @@ Use a dedicated Stripe Sandbox and disposable JobSleuth database with synthetic 
 
 | Scenario | Pass condition in Sandbox |
 | --- | --- |
-| Concurrent first checkout | Both attempts resolve to one customer and one session or a retryable response. A second plan resumes the original choice only after the user selects it. Two active subscriptions cannot be opened. |
+| Concurrent first checkout | Both attempts resolve to one customer and one session or a retryable response. A conflicting plan is refused while the original session is open. |
 | Interrupted customer or session persistence | Retry reaches the same Stripe resource. An out-of-window unknown creation is held for reconciliation. |
 | Cancel or abandon checkout | Expired session can be replaced while retaining its customer. Checkout success redirect alone never grants a plan. |
 | Trial and payment | A paid or no-payment-required Checkout result reconciles the canonical status. Unsettled asynchronous payment grants no plan from that Checkout event. Settlement and failure are validated against invoice and subscription updates. |

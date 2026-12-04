@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Header
 from pydantic import BaseModel
 
+from lib.billing_entitlements import require_paid_feature
 from lib.settings import settings
 
 router = APIRouter(tags=["resume_tools"])
@@ -49,9 +50,12 @@ class CoverLetterRequest(BaseModel):
 
 
 @router.post("/resume/improve")
-async def improve_resume(request: ResumeImproveRequest) -> dict[str, Any]:
-    if not settings.OPENAI_API_KEY:
+async def improve_resume(
+    request: ResumeImproveRequest, authorization: str | None = Header(None),
+) -> dict[str, Any]:
+    if not settings.BILLING_PAID_ACTIONS_ENABLED or not settings.OPENAI_API_KEY:
         return _resume_fallback()
+    await require_paid_feature(authorization, "paid_application_support")
     try:
         from openai import OpenAI
 
@@ -68,9 +72,12 @@ async def improve_resume(request: ResumeImproveRequest) -> dict[str, Any]:
 
 
 @router.post("/cover-letter")
-async def cover_letter(request: CoverLetterRequest) -> dict[str, Any]:
-    if not settings.OPENAI_API_KEY:
+async def cover_letter(
+    request: CoverLetterRequest, authorization: str | None = Header(None),
+) -> dict[str, Any]:
+    if not settings.BILLING_PAID_ACTIONS_ENABLED or not settings.OPENAI_API_KEY:
         return _cover_letter_fallback(request)
+    await require_paid_feature(authorization, "advanced_application_support")
     try:
         from openai import OpenAI
 
