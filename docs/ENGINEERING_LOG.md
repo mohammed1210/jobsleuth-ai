@@ -319,3 +319,20 @@ The follow-up review of `09e4a90` reproduced two related embedded-passive gaps. 
 Independent review of `aba4a96` found that coordinated passives could lose a governing modal when the second predicate repeated a bare auxiliary. Shared subjects now retain their governing modality through `be` and `have been` continuations. A fresh finite auxiliary can establish a factual or hypothetical action of its own. Both reported validator reproductions and the expanded approval and handoff matrix pass. The full offline suite passed **574 tests**, including the existing benchmarks and captured-response replays.
 
 The same modal scope also survives intervening adverbs, including `could still be` and `might already have been`. The final offline suite passed **580 tests** with the added authority and handoff controls.
+
+## 2026-12-04 · Consolidated grounding checkpoint
+
+The existing clause recogniser now retains each asserted candidate action's object and, for handoffs, its stated recipient. The paragraph validator matches that action to an explicit cited fact on one incident. The fact must also retain its meaning in the original record, so an excerpt cannot remove a negation, hypothetical construction or different actor. A relative clause or shared predicate can supply a locally identifiable object. A same-object action on another cited incident, or a claim with no identifiable object, fails conservatively. The provider schema, fact IDs and broader application architecture stay in place. A general dependency parser could supply syntax, but would still need the local evidence and incident checks. This bounded change uses the existing parser and Python standard library.
+
+| Review thread | Reconciliation at the checkpoint |
+| --- | --- |
+| [P1 · Unrelated negation](https://github.com/mohammed1210/jobsleuth-ai/pull/126#discussion_r4783019962) | The reviewed purchase example and causal variants still require affirmative ownership. |
+| [P1 · Passive subject negation](https://github.com/mohammed1210/jobsleuth-ai/pull/126#discussion_r4783997750) | Negated passive subjects cannot supply affirmative evidence. Tests also cover clipped quotes. |
+| [P1 · Passive coordination](https://github.com/mohammed1210/jobsleuth-ai/pull/126#discussion_r4783997762) | Shared patients retain their object, while agents remain local to each action. A named checker cannot acquire an unnamed delivery. |
+| [P1 · Relative passive handoffs](https://github.com/mohammed1210/jobsleuth-ai/pull/126#discussion_r4784074299) | Relative-clause attribution remains visible to the validator and needs proof. |
+| [P1 · Embedded passive polarity](https://github.com/mohammed1210/jobsleuth-ai/pull/126#discussion_r4784074312) | Negation of unrelated errors does not negate the embedded delivery. |
+| [P1 · Repeated nonfinite auxiliaries](https://github.com/mohammed1210/jobsleuth-ai/pull/126#discussion_r4788346159) | Both approval and delivery remain hypothetical under a shared modal. A new finite auxiliary keeps its own scope. |
+| [P1 · Precautionary clauses](https://github.com/mohammed1210/jobsleuth-ai/pull/126#discussion_r4793319728) | A preceding completed action stays visible before `in case`. Genuine conditions and hypothetical events inside the precaution retain their existing treatment. |
+| [P2 · Multiple handoff cards](https://github.com/mohammed1210/jobsleuth-ai/pull/126#discussion_r4793319730) | The independently cited report delivery is accepted. Wrong incident, recipient, missing quote and same-object ambiguity controls reject the claim. |
+
+The complete offline backend suite passed **604 tests**. The existing **18/18**, **30/30** and **50/50** benchmarks and Phase 7 and Phase 8 replays passed. All **50 frontend smoke tests**, **three mocked Chromium journeys**, the frontend build and disposable Postgres bootstrap and RLS checks passed. No paid calls were made. The feature freeze and independent current-head review gate remain in effect.

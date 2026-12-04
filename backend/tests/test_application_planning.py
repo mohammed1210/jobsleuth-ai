@@ -325,6 +325,10 @@ def test_introductory_prose_cannot_hide_an_unsupported_authority_claim(record, p
     ("The purchase was reviewed by me and I personally approved it.", True),
     ("I compared the prices for the purchase, which was approved by me.", True),
     ("I approved the purchase without seeking a second opinion.", True),
+    ("I compared supplier quotes. I approved the purchase in case prices increased.", True),
+    ("In case prices increased, I approved the purchase.", True),
+    ("I approved the purchase as a precaution in case prices increased.", True),
+    ("Keep the quotes in case I approve the purchase.", False),
     ("I did not approve the purchase.", False),
     ("I, without approving the purchase, compared quotations.", False),
     ("I did not approve the purchase: I only compared the quotations.", False),
@@ -476,3 +480,71 @@ def test_handoff_attribution_preserves_actor_through_paraphrases(source, outcome
         ],
     }
     assert (validate_ai_paragraph(paragraph, {card.id: card}, 1) is not None) is allowed
+
+
+@pytest.mark.parametrize(("other_action", "text", "cite_other_action", "expected"), [
+    pytest.param("I delivered the report to the director.",
+                 "I checked the pack. In a separate assignment, I delivered the report to the director.", True, "ok",
+                 id="reviewed-separate-incident"),
+    pytest.param("I delivered the report to the director.",
+                 "I checked the pack and delivered it to the director.", True, "delivery_actor_upgrade",
+                 id="same-verb-different-object"),
+    pytest.param("I delivered the report to the director.",
+                 "I delivered the report to the director.", False, "delivery_actor_upgrade", id="uncited-action"),
+    pytest.param("I delivered the report to the director.",
+                 "I delivered the report to the auditor.", True, "delivery_actor_upgrade", id="wrong-recipient"),
+    pytest.param("I completed the report and delivered it to the director.",
+                 "I completed the report and handed it over to the director.", True, "ok", id="local-coreference"),
+    pytest.param("I helped the supervisor. The report was delivered by the team.",
+                 "I delivered the report.", True, "delivery_actor_upgrade", id="different-actor"),
+    pytest.param("I delivered the pack.", "I delivered the pack.", True, "delivery_actor_upgrade",
+                 id="same-object-on-two-incidents"),
+    pytest.param("The report was checked or delivered by me.", "I delivered the report.", True,
+                 "delivery_actor_upgrade", id="disjunctive-actor-or-action"),
+    pytest.param("The report was delivered by me.", "I delivered the report in case the system failed.", True, "ok",
+                 id="passive-to-active-precaution"),
+    pytest.param("I prepared the report.", "The report was delivered to the director by me.", True,
+                 "delivery_actor_upgrade", id="passive-agent-after-recipient"),
+    pytest.param("The report was delivered to the director by me.", "I delivered the report to the director.", True,
+                 "ok", id="verified-passive-agent-after-recipient"),
+    pytest.param("The report was delivered to the director, but not by me.", "I delivered the report.", True,
+                 "delivery_actor_upgrade", id="disclaimed-passive-agent"),
+    pytest.param("I checked the report.", "I delivered the report in case the system failed.", True,
+                 "delivery_actor_upgrade", id="precaution-does-not-hide-handoff"),
+    pytest.param("I downloaded the report.", "I delivered the report if the system failed.", True, "ok",
+                 id="true-condition-does-not-assert-delivery"),
+])
+def test_sensitive_handoff_is_bound_to_one_cited_incident(other_action, text, cite_other_action, expected):
+    cards = {
+        "first": ApplicationEvidence(id="first", actions=["I checked the pack."],
+                                     outcome="The pack was delivered before noon."),
+        "second": ApplicationEvidence(id="second", actions=[other_action]),
+    }
+    facts = [{"evidence_id": "first", "field": "actions", "text": "I checked the pack."}]
+    if cite_other_action:
+        facts.append({"evidence_id": "second", "field": "actions", "text": other_action})
+    assert validate_ai_paragraph_detailed({
+        "text": text, "requirement_indices": [0], "evidence_ids": list(cards), "supporting_facts": facts,
+    }, cards, 1)[1] == expected
+
+
+@pytest.mark.parametrize(("recorded", "quoted", "text", "expected"), [
+    ("I approved the training request.", "I approved the training request.",
+     "I approved the capital purchase.", "authority_upgrade"),
+    ("The manager approved the purchase.", "approved the purchase.",
+     "I approved the purchase.", "authority_upgrade"),
+    ("I never approved the invoice.", "approved the invoice.",
+     "I approved the invoice.", "authority_upgrade"),
+    ("I could have approved the invoice.", "approved the invoice.",
+     "I approved the invoice.", "authority_upgrade"),
+    ("I reviewed the invoice and approved the travel request.", "I reviewed the invoice",
+     "I approved the travel request.", "authority_upgrade"),
+    ("I reviewed the invoice and approved the travel request.", "approved the travel request",
+     "I approved the travel request.", "ok"),
+])
+def test_authority_uses_the_cited_action_and_its_original_context(recorded, quoted, text, expected):
+    card = ApplicationEvidence(id="authority", actions=[recorded])
+    assert validate_ai_paragraph_detailed({
+        "text": text, "requirement_indices": [0], "evidence_ids": [card.id],
+        "supporting_facts": [{"evidence_id": card.id, "field": "actions", "text": quoted}],
+    }, {card.id: card}, 1)[1] == expected

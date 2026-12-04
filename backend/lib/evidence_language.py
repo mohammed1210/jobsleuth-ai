@@ -14,13 +14,14 @@ _ABSENT_ERRORS = re.compile(
     re.I,
 )
 _BOUNDARY = re.compile(r"[.!?;\n]+")
-_CONDITION = r"(?:if|unless|provided that|as long as|in case|whether)"
+_CONDITION = r"(?:if|unless|provided that|as long as|whether)"
+_PRECAUTION = "in case"
 _ADJUNCT = r"(?:because|since|as|though|although|even though|when|while|before|after|until|once|which|despite|without)"
 _CLAUSE_PUNCTUATION = ",:—–"
 _RELATIVE_SUBJECTS = {"which", "that", "who"}
 _PASSIVE_AUXILIARY = r"(?:was|were|is|are|be|has|have|had)(?:n't)?"
 _CLAUSE_JOIN = re.compile(
-    rf"\s*([{_CLAUSE_PUNCTUATION}]?\s*\b(?:{_CONDITION}|{_ADJUNCT}|and|but|or|nor|whereas|yet)\b|"
+    rf"\s*([{_CLAUSE_PUNCTUATION}]?\s*\b(?:{_CONDITION}|{_PRECAUTION}|{_ADJUNCT}|and|but|or|nor|whereas|yet)\b|"
     rf"[{_CLAUSE_PUNCTUATION}]?\s*\b(?:that|who)\b(?=\s+{_PASSIVE_AUXILIARY}\b)|"
     rf"[{_CLAUSE_PUNCTUATION}])\s*",
     re.I,
@@ -53,10 +54,39 @@ _PASSIVE = re.compile(
     rf"(?:(?:{_MODIFIER}|{_POLARITY})\s+)*been))\s+"
     rf"(?P<predicate>.+)$",
 )
-_BY_ME = re.compile(rf"^(?:{_MODIFIER}\s+)*by me\b")
+_BY_ME = re.compile(
+    rf"^(?:to\s+(?:(?!(?:by|no|not|never|without)\b)[a-z0-9'-]+\s+)+)?"
+    rf"(?:{_MODIFIER}\s+)*by me\b",
+)
 _OPENING_PARTICIPLE = re.compile(r"^[a-z]+ing\b")
 _IRREGULAR = {"led", "made", "took", "set", "gave", "held", "oversaw", "wrote", "ran", "sent"}
 _SUBORDINATE_ACTOR = {"asked", "told", "watched", "observed", "heard", "helped", "had", "let", "said"}
+_TARGET_BOUNDARY = re.compile(r"\b(?:to|from|at|during|with|for|by|on|in|afterwards|later|yesterday|today|then|only)\b")
+_DETERMINER = re.compile(r"^(?:(?:the|a|an|my|our|this|that|these|those)\s+)+")
+_TRAILING_TIME = re.compile(r"\s+(?:this|that|the following|the previous) (?:morning|afternoon|evening|day)$")
+
+
+class PersonalAction(NamedTuple):
+    verb: str
+    target: str
+    recipient: str = ""
+
+
+def _action_target(phrase: str, antecedent: str = "") -> str:
+    """Preserve the named object, leaving adjuncts outside its identity."""
+    words = " ".join(re.findall(r"[a-z0-9'-]+", phrase.casefold()))
+    target = _DETERMINER.sub("", _TARGET_BOUNDARY.split(words, maxsplit=1)[0].strip())
+    target = _TRAILING_TIME.sub("", target)
+    if target in {"it", "them", "this", "that", "those", "these"}:
+        return antecedent
+    if target and words.startswith("the ") and antecedent.endswith(f" {target}"):
+        return antecedent
+    return target
+
+
+def _recipient(phrase: str) -> str:
+    parts = re.split(r"\bto\b", phrase, maxsplit=1)
+    return _action_target(parts[1]) if len(parts) == 2 else ""
 
 
 class _PassiveScope(NamedTuple):
@@ -70,6 +100,7 @@ class _Chain(NamedTuple):
     active_negation: str = ""
     active_hypothetical: bool = False
     passive: _PassiveScope | None = None
+    target: str = ""
 
 
 def has_negation(text: str) -> bool:
@@ -107,10 +138,10 @@ def _past_form(verb: str) -> bool:
     return verb.endswith("ed") or verb in _IRREGULAR
 
 
-def _first_person_verbs(
+def personal_actions(
     text: str, verbs: set[str], *, allow_fragments: bool, generated: bool,
-) -> set[str]:
-    """Track the subject and polarity of each predicate, including shared subjects."""
+) -> set[PersonalAction]:
+    """Read asserted candidate actions and retain their clause-local object."""
     found = set()
     for sentence in _BOUNDARY.split(text.lower().replace("’", "'")):
         parts = _CLAUSE_JOIN.split(sentence.strip())
@@ -119,18 +150,20 @@ def _first_person_verbs(
         main = _Chain()
         embedded = None
         conditional = False
+        precaution = False
         for index in range(0, len(parts), 2):
             clause = parts[index].strip()
             join = parts[index - 1] if index else ""
             relation = join.lstrip(_CLAUSE_PUNCTUATION + " ")
             next_relation = parts[index + 1].lstrip(_CLAUSE_PUNCTUATION + " ") if index + 1 < len(parts) else ""
             punctuation = bool(join and join[0] in _CLAUSE_PUNCTUATION)
+            precaution = relation == _PRECAUTION or (precaution and not punctuation)
             if punctuation and relation in _CONTRAST:
                 conditional = False
             conditional |= bool(_CONDITIONAL_JOIN.fullmatch(relation))
             relative = relation in _RELATIVE_SUBJECTS
             adjunct = relative or bool(_ADJUNCT_JOIN.fullmatch(relation))
-            if not clause or conditional:
+            if not clause or conditional or precaution:
                 continue
 
             subject = _FIRST_PERSON.search(clause)
@@ -172,20 +205,33 @@ def _first_person_verbs(
                                 nonfinite and relation not in _CONTRAST and prior.passive.verb_negated
                             ),
                         )
+                    patient = passive["subject"] if passive and not shared_auxiliary else ""
+                    if relative:
+                        antecedent = parts[index - 2].strip()
+                        patient = re.split(r"\b(?:for|in|of)\b", antecedent)[-1].strip()
+                        head = _PREDICATE.fullmatch(re.sub(r"^i\s+", "", patient))
+                        if antecedent.startswith("i ") and patient == antecedent and head:
+                            patient = head["object"] or ""
+                    elif passive and explicit and patient != "i":
+                        matrix = _PREDICATE.fullmatch(patient[subject.end():])
+                        patient = (matrix["object"] or "").removeprefix("that ") if matrix else ""
+                    target = _action_target(patient, prior.target) if patient else prior.target
                     negated_antecedent = relative and _NEGATED_ARGUMENT.match(parts[index - 2].strip())
                     verb_negated = (
                         (scope.verb_negated and (passive or relation not in _CONTRAST))
                         or bool(_PREDICATE_NEGATION.search(passive_predicate[:passive_head.end("verb")]))
                         or relation == "nor"
                     )
-                    if (passive_head["verb"] in verbs and _BY_ME.match(passive_head["object"] or "")
+                    passive_object = passive_head["object"] or ""
+                    if (passive_head["verb"] in verbs and _BY_ME.match(passive_object)
+                            and (generated or not ({relation, next_relation} & {"or"}))
                             and not (guarded or negated_antecedent or scope.subject_negated
                                      or scope.hypothetical or verb_negated)):
-                        found.add(passive_head["verb"])
+                        found.add(PersonalAction(passive_head["verb"], target, _recipient(passive_object)))
                     if direct_passive or passive_continuation:
                         # Coordination can share the patient and modality.
                         # The agent must be specified for each passive verb.
-                        chain = _Chain(passive=scope._replace(verb_negated=verb_negated))
+                        chain = _Chain(passive=scope._replace(verb_negated=verb_negated), target=target)
                         if adjunct or continuing_embedded:
                             embedded = chain
                         else:
@@ -234,14 +280,17 @@ def _first_person_verbs(
             finite = head["aux"] != "have" if head["aux"] else inflected
             hypothetical = (continuation and not explicit and prior.active_hypothetical
                             and (relation not in _CONTRAST or not finite))
-            if candidate and verb in verbs and not (local_negation or guarded or hypothetical):
-                found.add(verb)
+            target = _action_target(obj, prior.target if candidate else "")
+            if (candidate and verb in verbs and (generated or not ({relation, next_relation} & {"or"}))
+                    and not (local_negation or guarded or hypothetical)):
+                found.add(PersonalAction(verb, target, _recipient(obj)))
 
             chain = _Chain(
                 candidate_subject=bool(candidate and (inflected or head["aux"] or verb in verbs)
                                        and verb not in _SUBORDINATE_ACTOR),
                 active_negation=scope,
                 active_hypothetical=hypothetical,
+                target=target if candidate else "",
             )
             if adjunct:
                 # A nonfinite modifier has no new subject. An embedded finite
@@ -259,9 +308,9 @@ def _first_person_verbs(
 
 def owned_authority_verbs(text: str, verbs: set[str], *, allow_fragments: bool = False) -> set[str]:
     """Read affirmative authority from the recorded candidate's own actions."""
-    return _first_person_verbs(text, verbs, allow_fragments=allow_fragments, generated=False)
+    return {claim.verb for claim in personal_actions(text, verbs, allow_fragments=allow_fragments, generated=False)}
 
 
 def claimed_authority_verbs(text: str, verbs: set[str]) -> set[str]:
     """Check generated first-person claims even after introductory prose."""
-    return _first_person_verbs(text, verbs, allow_fragments=False, generated=True)
+    return {claim.verb for claim in personal_actions(text, verbs, allow_fragments=False, generated=True)}

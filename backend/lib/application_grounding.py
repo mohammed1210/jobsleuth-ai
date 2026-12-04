@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from lib.evidence_language import claimed_authority_verbs, owned_authority_verbs
+from lib.evidence_language import PersonalAction, personal_actions
 
 _ALLOWED_FIELDS = {
     "title",
@@ -38,8 +38,7 @@ _HANDOFF_PARTICIPLES = {
     "forwarding": "forwarded", "dispatching": "dispatched",
 }
 _HANDOFF_VERBS = set(_HANDOFF_PARTICIPLES.values())
-_HANDOFF_WORD = re.compile(r"\b(?:delivered|submitted|sent|forwarded|dispatched)\b", re.I)
-_HANDING_OVER = re.compile(r"\bhand(ed|ing)\s+(?:(?:it|them)\s+)?over\b", re.I)
+_HANDING_OVER = re.compile(r"\bhand(ed|ing)\s+(?:(it|them)\s+)?over\b", re.I)
 _MODIFIERS = r"(?:(?:then|later|also|[a-z]+ly)\s+){0,4}"
 _PARTICIPIAL_HANDOFF = re.compile(
     rf"(?:,\s*|\s+(?:before|by)\s+){_MODIFIERS}({'|'.join(_HANDOFF_PARTICIPLES)})\b", re.I,
@@ -55,7 +54,8 @@ _PERSONAL_HANDOFF_RESPONSIBILITY = re.compile(
 
 
 def _normalise_handoff(text: str) -> str:
-    text = _HANDING_OVER.sub(lambda match: "delivered" if match[1].casefold() == "ed" else "delivering", text)
+    text = _HANDING_OVER.sub(lambda match: ("delivered" if match[1].casefold() == "ed" else "delivering")
+                            + (f" {match[2]}" if match[2] else ""), text)
     text = _PARTICIPIAL_HANDOFF.sub(lambda match: ", " + _HANDOFF_PARTICIPLES[match[1].casefold()], text)
     return _HANDOFF_MODIFIERS.sub("", text)
 
@@ -154,45 +154,68 @@ def _repair_numeric_grounding(
     return repaired, True
 
 
-def _authority_claims_supported(paragraph: str, facts: list[dict[str, str]]) -> bool:
-    vocabulary = {verb for family in _AUTHORITY_VERBS for verb in family}
-    claimed = claimed_authority_verbs(paragraph, vocabulary)
-    if not claimed:
-        return True
-    recorded: set[str] = set()
-    for fact in facts:
-        if fact["field"] in {"actions", "authority_context"}:
-            recorded.update(owned_authority_verbs(
-                fact["text"], vocabulary, allow_fragments=fact["field"] == "actions",
-            ))
-    return all(
-        claimed.isdisjoint(family) or not recorded.isdisjoint(family)
-        for family in _AUTHORITY_VERBS
-    )
-
-
-def _handoff_actor_preserved(
-    paragraph: str, facts: list[dict[str, str]], evidence_ids: list[str], cards_by_id: dict[str, Any],
+def _sensitive_claims_supported(
+    prose: str, facts: list[dict[str, str]], evidence_ids: list[str], cards_by_id: dict[str, Any],
+    *, handoff: bool = False,
 ) -> bool:
-    prose = _PERSONAL_HANDOFF_RESPONSIBILITY.sub(
-        lambda match: "I " + _HANDOFF_PARTICIPLES[match[1].casefold()], _normalise_handoff(paragraph),
-    )
-    claimed = claimed_authority_verbs(prose, _HANDOFF_VERBS)
+    families = {verb: family[0] for family in _AUTHORITY_VERBS for verb in family}
+    if handoff:
+        families = {verb: verb for verb in _HANDOFF_VERBS}
+        prose = _PERSONAL_HANDOFF_RESPONSIBILITY.sub(
+            lambda match: "I " + _HANDOFF_PARTICIPLES[match[1].casefold()], _normalise_handoff(prose),
+        )
+    vocabulary = set(families)
+    claimed = personal_actions(prose, vocabulary, allow_fragments=False, generated=True)
     if not claimed:
         return True
 
-    for evidence_id in evidence_ids:
-        # Check the card's outcome even when the model omitted its reference.
-        outcomes = [_normalise_handoff(text) for text in field_values(cards_by_id[evidence_id], "outcome")]
-        if not any(_HANDOFF_WORD.search(text) for text in outcomes):
+    fields = {"actions", "authority_context"}
+    if handoff:
+        fields.add("outcome")
+
+    def actions(text: str, field: str) -> set[PersonalAction]:
+        if handoff:
+            text = _normalise_handoff(text)
+        return {PersonalAction(families[action.verb], action.target, action.recipient if handoff else "")
+                for action in personal_actions(
+            text, vocabulary, allow_fragments=field == "actions", generated=False,
+        ) if action.target}
+
+    recorded: dict[str, set[PersonalAction]] = {evidence_id: set() for evidence_id in evidence_ids}
+    for fact in facts:
+        evidence_id, field = fact["evidence_id"], fact["field"]
+        if field not in fields or evidence_id not in recorded:
             continue
-        owned = set()
-        for fact in facts:
-            if fact["evidence_id"] == evidence_id and fact["field"] in {"actions", "authority_context", "outcome"}:
-                source = _normalise_handoff(fact["text"])
-                owned.update(owned_authority_verbs(source, _HANDOFF_VERBS, allow_fragments=fact["field"] == "actions"))
-        if claimed - owned:
+        excerpt = " ".join(fact["text"].casefold().split())
+        excerpt_actions = actions(fact["text"], field)
+        for source in field_values(cards_by_id[evidence_id], field):
+            if excerpt in " ".join(source.casefold().split()):
+                # The full source supplies polarity and actor context when the
+                # selected quote is a substring of a recorded fact.
+                recorded[evidence_id].update(excerpt_actions & actions(source, field))
+
+    for claim in claimed:
+        family = families[claim.verb]
+        recipient = claim.recipient if handoff else ""
+        supporting = [evidence_id for evidence_id, items in recorded.items() if any(
+            item.verb == family and item.target == claim.target and (not recipient or item.recipient == recipient)
+            for item in items
+        )]
+        if len(supporting) != 1:
             return False
+        # A same-object action on another incident is ambiguous even when that
+        # incident's outcome was omitted from the paragraph's fact references.
+        verbs = {verb for verb, canonical in families.items() if canonical == family}
+        event = re.compile(r"\b(?:" + "|".join(sorted(verbs)) + r")\b", re.I)
+        target = re.compile(r"\b" + re.escape(claim.target) + r"\b", re.I)
+        for evidence_id in recorded.keys() - set(supporting):
+            card = cards_by_id[evidence_id]
+            for field in fields | {"outcome"}:
+                for value in field_values(card, field):
+                    value = _normalise_handoff(value) if handoff else value
+                    if any(event.search(clause) and target.search(" ".join(re.findall(r"[\w'-]+", clause)))
+                           for clause in re.split(r"[.!?;\n]+", value)):
+                        return False
     return True
 
 
@@ -247,12 +270,13 @@ def validate_ai_paragraph_detailed(
     if not action_fact_found:
         return None, "missing_action_fact"
 
+    cited_facts = facts[:8]
     facts, numeric_ok = _repair_numeric_grounding(text, facts, evidence_ids, cards_by_id)
     if not numeric_ok:
         return None, "unsupported_number"
-    if not _authority_claims_supported(text, facts):
+    if not _sensitive_claims_supported(text, cited_facts, evidence_ids[:5], cards_by_id):
         return None, "authority_upgrade"
-    if not _handoff_actor_preserved(text, facts, evidence_ids, cards_by_id):
+    if not _sensitive_claims_supported(text, cited_facts, evidence_ids[:5], cards_by_id, handoff=True):
         return None, "delivery_actor_upgrade"
 
     return {
