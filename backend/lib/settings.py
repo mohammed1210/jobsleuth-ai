@@ -1,5 +1,6 @@
 """Settings and configuration for JobSleuth AI backend."""
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -15,6 +16,8 @@ class Settings(BaseSettings):
     STRIPE_SECRET_KEY: str = ""
     BILLING_CHECKOUT_ENABLED: bool = False
     BILLING_PAID_ACTIONS_ENABLED: bool = False
+    BILLING_RESUME_DAILY_LIMIT: int = Field(default=0, ge=0, le=10000)
+    BILLING_COVER_LETTER_DAILY_LIMIT: int = Field(default=0, ge=0, le=10000)
     STRIPE_WEBHOOK_SECRET: str = ""
     NEXT_PUBLIC_STRIPE_PRICE_PRO: str = "price_pro_xxx"
     NEXT_PUBLIC_STRIPE_PRICE_CAREER_PLUS: str = "price_career_plus_xxx"

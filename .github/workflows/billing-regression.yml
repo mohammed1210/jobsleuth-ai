@@ -19,3 +19,7 @@ jobs:
       - name: Atomic billing persistence (disposable PostgreSQL)
         timeout-minutes: 5
         run: bash ops/billing/verify_atomic_subscription_sync.sh
+
+      - name: Paid usage concurrency (disposable PostgreSQL)
+        timeout-minutes: 5
+        run: bash ops/billing/verify_paid_usage.sh
