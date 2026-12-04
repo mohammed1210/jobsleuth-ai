@@ -20,8 +20,10 @@ _ADJUNCT = r"(?:because|since|as|though|although|even though|when|while|before|a
 _CLAUSE_PUNCTUATION = ",:—–"
 _RELATIVE_SUBJECTS = {"which", "that", "who"}
 _PASSIVE_AUXILIARY = r"(?:was|were|is|are|be|has|have|had)(?:n't)?"
+_RECIPIENT_COORDINATORS = {"and", "or", "as well as", "along with", "together with"}
 _CLAUSE_JOIN = re.compile(
-    rf"\s*([{_CLAUSE_PUNCTUATION}]?\s*\b(?:{_CONDITION}|{_PRECAUTION}|{_ADJUNCT}|and|but|or|nor|whereas|yet)\b|"
+    rf"\s*([{_CLAUSE_PUNCTUATION}]?\s*\b(?:{_CONDITION}|{_PRECAUTION}|as well as|along with|together with|"
+    rf"{_ADJUNCT}|and|but|or|nor|whereas|yet)\b|"
     rf"[{_CLAUSE_PUNCTUATION}]?\s*\b(?:that|who)\b(?=\s+{_PASSIVE_AUXILIARY}\b)|"
     rf"[{_CLAUSE_PUNCTUATION}])\s*",
     re.I,
@@ -64,12 +66,16 @@ _SUBORDINATE_ACTOR = {"asked", "told", "watched", "observed", "heard", "helped",
 _TARGET_BOUNDARY = re.compile(r"\b(?:to|from|at|during|with|for|by|on|in|afterwards|later|yesterday|today|then|only)\b")
 _DETERMINER = re.compile(r"^(?:(?:the|a|an|my|our|this|that|these|those)\s+)+")
 _TRAILING_TIME = re.compile(r"\s+(?:this|that|the following|the previous) (?:morning|afternoon|evening|day)$")
+_FOLLOWING_PREDICATE = re.compile(
+    r"^(?:the|a|an|my|our|their)\s+(?:[a-z'-]+\s+){1,4}[a-z]+ed\s+"
+    r"(?:the|a|an|it|them|my|our|their)\b|^(?:it|we|they|he|she|who)\s+\w+",
+)
 
 
 class PersonalAction(NamedTuple):
     verb: str
     target: str
-    recipient: str = ""
+    recipients: frozenset[str] = frozenset()
 
 
 def _action_target(phrase: str, antecedent: str = "") -> str:
@@ -82,11 +88,6 @@ def _action_target(phrase: str, antecedent: str = "") -> str:
     if target and words.startswith("the ") and antecedent.endswith(f" {target}"):
         return antecedent
     return target
-
-
-def _recipient(phrase: str) -> str:
-    parts = re.split(r"\bto\b", phrase, maxsplit=1)
-    return _action_target(parts[1]) if len(parts) == 2 else ""
 
 
 class _PassiveScope(NamedTuple):
@@ -138,13 +139,60 @@ def _past_form(verb: str) -> bool:
     return verb.endswith("ed") or verb in _IRREGULAR
 
 
+def _recipient_list(phrase: str, parts: list[str], index: int) -> tuple[frozenset[str], int]:
+    """Keep a coordinated destination list attached to its handoff predicate."""
+    destination = re.split(r"\bto\s+", phrase, maxsplit=1)
+    first = _action_target(destination[1].removeprefix("both ")) if len(destination) == 2 else ""
+    if not first:
+        return frozenset(), index
+    recipients = {first}
+    while index + 2 < len(parts):
+        join = parts[index + 1].strip()
+        item = parts[index + 2].strip()
+        relation = join.lstrip(", ")
+        if relation == "but" and item.startswith("also "):
+            item = item.removeprefix("also ")
+        elif join != "," and relation not in _RECIPIENT_COORDINATORS:
+            break
+        head = _PREDICATE.fullmatch(item)
+        # A new personal/finite predicate begins a clause, not a destination.
+        if (not item or _FIRST_PERSON.search(item) or _MODAL.match(item)
+                or _FOLLOWING_PREDICATE.match(item) or (head and (head["aux"] or _past_form(head["verb"])))):
+            break
+        destination = _action_target(item.removeprefix("to "))
+        if not destination:
+            break
+        recipients.add(destination)
+        index += 2
+    return frozenset(recipients), index
+
+
 def personal_actions(
     text: str, verbs: set[str], *, allow_fragments: bool, generated: bool,
+    quote_span: tuple[int, int] | None = None, collect_recipients: bool = False,
 ) -> set[PersonalAction]:
-    """Read asserted candidate actions and retain their clause-local object."""
+    """Read candidate actions in context and optionally limit their asserted spans."""
     found = set()
-    for sentence in _BOUNDARY.split(text.lower().replace("’", "'")):
-        parts = _CLAUSE_JOIN.split(sentence.strip())
+    for sentence in re.finditer(r"[^.!?;\n]+", text.lower().replace("’", "'")):
+        parts = _CLAUSE_JOIN.split(sentence[0])
+        offsets = []
+        cursor = 0
+        for part in parts:
+            position = sentence[0].index(part, cursor)
+            offsets.append(sentence.start() + position)
+            cursor = position + len(part)
+
+        recipient_end = -1
+
+        def record(index: int, predicate: str, head: re.Match[str], target: str,
+                   recipients: frozenset[str], last: int) -> None:
+            if not generated and any(join.strip().lstrip(", ") == "or" for join in parts[index + 1:last:2]):
+                return
+            start = offsets[index] + len(parts[index].rstrip()) - len(predicate) + head.start("verb")
+            end = offsets[last] + len(parts[last].rstrip())
+            if quote_span is None or (quote_span[0] <= start and end <= quote_span[1]):
+                found.add(PersonalAction(head["verb"], target, recipients))
+
         # Ownership and negation can carry through a coordination, but an
         # adjunct has its own predicate. Punctuation can close that adjunct.
         main = _Chain()
@@ -152,6 +200,8 @@ def personal_actions(
         conditional = False
         precaution = False
         for index in range(0, len(parts), 2):
+            if index <= recipient_end:
+                continue
             clause = parts[index].strip()
             join = parts[index - 1] if index else ""
             relation = join.lstrip(_CLAUSE_PUNCTUATION + " ")
@@ -223,11 +273,17 @@ def personal_actions(
                         or relation == "nor"
                     )
                     passive_object = passive_head["object"] or ""
-                    if (passive_head["verb"] in verbs and _BY_ME.match(passive_object)
+                    recipients, last = frozenset(), index
+                    if collect_recipients and passive_head["verb"] in verbs:
+                        recipients, last = _recipient_list(passive_object, parts, index)
+                    # The passive agent can follow the whole destination list.
+                    agent_phrase = " ".join([passive_object, *parts[index + 1:last + 1]]).replace(",", " ")
+                    if (passive_head["verb"] in verbs and _BY_ME.match(agent_phrase)
                             and (generated or not ({relation, next_relation} & {"or"}))
                             and not (guarded or negated_antecedent or scope.subject_negated
                                      or scope.hypothetical or verb_negated)):
-                        found.add(PersonalAction(passive_head["verb"], target, _recipient(passive_object)))
+                        record(index, passive_predicate, passive_head, target, recipients, last)
+                        recipient_end = last
                     if direct_passive or passive_continuation:
                         # Coordination can share the patient and modality.
                         # The agent must be specified for each passive verb.
@@ -283,7 +339,9 @@ def personal_actions(
             target = _action_target(obj, prior.target if candidate else "")
             if (candidate and verb in verbs and (generated or not ({relation, next_relation} & {"or"}))
                     and not (local_negation or guarded or hypothetical)):
-                found.add(PersonalAction(verb, target, _recipient(obj)))
+                recipients, last = _recipient_list(obj, parts, index) if collect_recipients else (frozenset(), index)
+                record(index, predicate, head, target, recipients, last)
+                recipient_end = last
 
             chain = _Chain(
                 candidate_subject=bool(candidate and (inflected or head["aux"] or verb in verbs)

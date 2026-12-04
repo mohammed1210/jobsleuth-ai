@@ -165,7 +165,7 @@ def _sensitive_claims_supported(
             lambda match: "I " + _HANDOFF_PARTICIPLES[match[1].casefold()], _normalise_handoff(prose),
         )
     vocabulary = set(families)
-    claimed = personal_actions(prose, vocabulary, allow_fragments=False, generated=True)
+    claimed = personal_actions(prose, vocabulary, allow_fragments=False, generated=True, collect_recipients=handoff)
     if not claimed:
         return True
 
@@ -173,32 +173,38 @@ def _sensitive_claims_supported(
     if handoff:
         fields.add("outcome")
 
-    def actions(text: str, field: str) -> set[PersonalAction]:
-        if handoff:
-            text = _normalise_handoff(text)
-        return {PersonalAction(families[action.verb], action.target, action.recipient if handoff else "")
-                for action in personal_actions(
-            text, vocabulary, allow_fragments=field == "actions", generated=False,
-        ) if action.target}
-
     recorded: dict[str, set[PersonalAction]] = {evidence_id: set() for evidence_id in evidence_ids}
     for fact in facts:
         evidence_id, field = fact["evidence_id"], fact["field"]
         if field not in fields or evidence_id not in recorded:
             continue
-        excerpt = " ".join(fact["text"].casefold().split())
-        excerpt_actions = actions(fact["text"], field)
+        excerpt = _normalise_handoff(fact["text"]) if handoff else fact["text"]
+        words = excerpt.lower().replace("’", "'").split()
+        if not words:
+            continue
+        selected = re.compile(r"(?<!\w)" + r"\s+".join(map(re.escape, words)) + r"(?!\w)")
+        occurrences: list[set[PersonalAction]] = []
         for source in field_values(cards_by_id[evidence_id], field):
-            if excerpt in " ".join(source.casefold().split()):
-                # The full source supplies polarity and actor context when the
-                # selected quote is a substring of a recorded fact.
-                recorded[evidence_id].update(excerpt_actions & actions(source, field))
+            if handoff:
+                source = _normalise_handoff(source)
+            source = source.lower().replace("’", "'")
+            for match in selected.finditer(source):
+                # Context resolves the actor and antecedent. Only predicates
+                # within this exact occurrence can supply evidence.
+                occurrences.append({PersonalAction(
+                    families[action.verb], action.target, action.recipients if handoff else frozenset(),
+                ) for action in personal_actions(
+                    source, vocabulary, allow_fragments=field == "actions", generated=False,
+                    quote_span=match.span(), collect_recipients=handoff,
+                ) if action.target})
+        if occurrences:
+            recorded[evidence_id].update(set.intersection(*occurrences))
 
     for claim in claimed:
         family = families[claim.verb]
-        recipient = claim.recipient if handoff else ""
+        recipients = claim.recipients if handoff else frozenset()
         supporting = [evidence_id for evidence_id, items in recorded.items() if any(
-            item.verb == family and item.target == claim.target and (not recipient or item.recipient == recipient)
+            item.verb == family and item.target == claim.target and recipients <= item.recipients
             for item in items
         )]
         if len(supporting) != 1:

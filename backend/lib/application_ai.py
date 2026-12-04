@@ -211,6 +211,7 @@ def semantic_application_draft(
                 "Never invent or upgrade job titles, responsibilities, authority, qualifications, dates, metrics, outcomes, decisions, management scope or achievements. "
                 "Preserve authority distinctions exactly: a recommendation must not become a decision or approval. "
                 "Keep recorded outcomes with their recorded actor. Use passive wording for an unnamed actor unless a cited fact establishes the candidate personally delivered, submitted or sent that work. "
+                "Keep sensitive factual claims such as approvals and handoffs close to the cited wording. Preserve the exact action, actor, object, and any stated recipient. Omit unsupported details and write the surrounding prose naturally. "
                 "Do not claim unsupported, weak or missing requirements are met. Omit them. "
                 "Avoid repeating the same incident separately for overlapping criteria. "
                 f"When the supplied evidence contains enough useful detail, aim for approximately {target_min}-{target_max} words in total, while never exceeding the {word_limit}-word limit. "

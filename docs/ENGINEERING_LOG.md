@@ -336,3 +336,11 @@ The existing clause recogniser now retains each asserted candidate action's obje
 | [P2 · Multiple handoff cards](https://github.com/mohammed1210/jobsleuth-ai/pull/126#discussion_r4793319730) | The independently cited report delivery is accepted. Wrong incident, recipient, missing quote and same-object ambiguity controls reject the claim. |
 
 The complete offline backend suite passed **604 tests**. The existing **18/18**, **30/30** and **50/50** benchmarks and Phase 7 and Phase 8 replays passed. All **50 frontend smoke tests**, **three mocked Chromium journeys**, the frontend build and disposable Postgres bootstrap and RLS checks passed. No paid calls were made. The feature freeze and independent current-head review gate remain in effect.
+
+### Bounded release correction
+
+- [Coordinated recipients](https://github.com/mohammed1210/jobsleuth-ai/pull/126#discussion_r4793601221) are evaluated together on the cited handoff. The tests reject added recipients in active and passive prose, retain valid recipient sets regardless of order, and distinguish a following action from a recipient. An alternative list does not prove delivery to any one recipient.
+- [Exact quoted pronouns](https://github.com/mohammed1210/jobsleuth-ai/pull/126#discussion_r4793601228) use the original source to resolve their object, actor, negation and modality. Only the selected action can supply evidence. Tests reject borrowed neighbouring actions, unsupported recipients and repeated quotes with conflicting antecedents.
+- The hybrid wording policy keeps approvals and handoffs close to the cited action, actor, object and recipient while allowing ordinary connective prose. Ambiguous sensitive wording follows the existing labelled evidence-excerpt fallback or stays omitted. Automatic sentence rewriting would need to recompute coverage, audit and word limits and did not enter the frozen scope. No additional provider call is required by this policy.
+
+The eight historical cases in the checkpoint table still pass. This correction preserves the prior **18/18**, **30/30** and **50/50** benchmarks and the Phase 7 and Phase 8 replays. All **624 offline backend tests** passed. Release remains gated on independent current-head review and hosted staging verification.
