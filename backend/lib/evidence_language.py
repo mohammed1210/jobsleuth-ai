@@ -70,6 +70,7 @@ _FOLLOWING_PREDICATE = re.compile(
     r"^(?:the|a|an|my|our|their)\s+(?:[a-z'-]+\s+){1,4}[a-z]+ed\s+"
     r"(?:the|a|an|it|them|my|our|their)\b|^(?:it|we|they|he|she|who)\s+\w+",
 )
+_PARTICIPIAL_ADJUNCT = re.compile(r"^[a-z]+ing\s+(?:the|a|an|it|them|this|these|those|my|our)\b")
 
 
 class PersonalAction(NamedTuple):
@@ -155,9 +156,13 @@ def _recipient_list(phrase: str, parts: list[str], index: int) -> tuple[frozense
         elif join != "," and relation not in _RECIPIENT_COORDINATORS:
             break
         head = _PREDICATE.fullmatch(item)
+        perfect_participle = _PREDICATE.fullmatch(item[7:]) if item.startswith("having ") else None
         # A new personal/finite predicate begins a clause, not a destination.
         if (not item or _FIRST_PERSON.search(item) or _MODAL.match(item)
-                or _FOLLOWING_PREDICATE.match(item) or (head and (head["aux"] or _past_form(head["verb"])))):
+                or _FOLLOWING_PREDICATE.match(item) or (head and (head["aux"] or _past_form(head["verb"])))
+                or (join == "," and (_PARTICIPIAL_ADJUNCT.match(item) or (
+                    perfect_participle and _past_form(perfect_participle["verb"])
+                )))):
             break
         destination = _action_target(item.removeprefix("to "))
         if not destination:
