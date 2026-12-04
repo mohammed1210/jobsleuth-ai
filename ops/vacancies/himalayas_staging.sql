@@ -1,4 +1,4 @@
--- Review candidate for a dedicated database. The public Jobs API does not read this table.
+-- Review candidate for a dedicated database. Browser roles cannot read source rows.
 begin;
 set local lock_timeout = '5s';
 
@@ -16,6 +16,8 @@ create table public.himalayas_staging (
     publisher_updated_at timestamptz not null,
     expires_at timestamptz not null,
     observed_at timestamptz not null default now(),
+    checked_at timestamptz,
+    verified_open_at timestamptz,
     withdrawn_at timestamptz
 );
 alter table public.himalayas_staging enable row level security;
@@ -27,6 +29,14 @@ select * from public.himalayas_staging
 where expires_at > now() and withdrawn_at is null;
 revoke all on public.himalayas_staged_live from public, anon, authenticated;
 grant select on public.himalayas_staged_live to service_role;
+
+create view public.himalayas_public_listings with (security_invoker = true) as
+select source_url, application_url, title, company, countries, timezone_offsets, salary,
+       publisher_updated_at, expires_at
+from public.himalayas_staged_live
+where verified_open_at > now() - interval '24 hours';
+revoke all on public.himalayas_public_listings from public, anon, authenticated;
+grant select on public.himalayas_public_listings to service_role;
 
 create function public.himalayas_stage_batch(p_records jsonb) returns integer
 language plpgsql security invoker set search_path = '' as $$
@@ -49,7 +59,7 @@ begin
         application_url = excluded.application_url, title = excluded.title, company = excluded.company,
         countries = excluded.countries, timezone_offsets = excluded.timezone_offsets, salary = excluded.salary,
         publisher_updated_at = excluded.publisher_updated_at, expires_at = excluded.expires_at,
-        observed_at = now()
+        observed_at = now(), checked_at = null, verified_open_at = null
     where public.himalayas_staging.withdrawn_at is null
       and excluded.publisher_updated_at > public.himalayas_staging.publisher_updated_at;
     get diagnostics changed = row_count;

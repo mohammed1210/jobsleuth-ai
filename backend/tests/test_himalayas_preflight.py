@@ -184,6 +184,11 @@ class HimalayasPreflightTests(unittest.TestCase):
             with self.subTest(status=status, expected=expected), client_for(respond) as client:
                 self.assertEqual(check_job(client, guid(), 100), expected)
 
+    def test_detail_must_match_staged_version_and_still_allow_gb(self):
+        for payload, version in [(job(), 999), (job(locationRestrictions=["Canada"]), None)]:
+            with client_for(lambda request: httpx.Response(200, json={"job": payload})) as client:
+                self.assertEqual(check_job(client, guid(), 100, expected_version=version), "unverified")
+
     def test_detail_rejects_mismatched_identity_and_propagates_temporary_error(self):
         with client_for(lambda request: httpx.Response(
             200, json={"job": job(guid=guid("another"))}
