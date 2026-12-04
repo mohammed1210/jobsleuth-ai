@@ -1,4 +1,6 @@
 fastapi>=0.115.5
+# FastAPI 0.165.1 uses positional logger arguments removed in OpenTelemetry 1.46.
+opentelemetry-api==1.45.3
 uvicorn[standard]>=0.30.6
 python-dotenv>=1.0.1
 httpx>=0.27.2
