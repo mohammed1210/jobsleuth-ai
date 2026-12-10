@@ -227,6 +227,9 @@ def _normalise_import_draft(raw: dict[str, Any], index: int, source_text: str) -
         if start < quote_match.end() and end > quote_match.start()
     ]
     excerpt = " ".join(sentence for _, _, sentence in scope)
+    if len(excerpt) > 6000:
+        # An unpunctuated document can otherwise be mistaken for one incident.
+        return None
     scope_start = scope[0][0]
     canonical_scope = source[scope_start:scope[-1][1]]
 

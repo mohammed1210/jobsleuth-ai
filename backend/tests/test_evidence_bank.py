@@ -373,6 +373,14 @@ def test_import_restores_negation_and_rejects_borrowed_incident_facts():
     assert draft.outcome == ""
 
 
+def test_import_does_not_copy_an_unbounded_unpunctuated_source_as_one_fact():
+    action = "I reviewed dispatch records"
+    source = f"{action} " + ("and miscellaneous unrelated notes " * 250)
+    assert evidence_bank._normalise_import_draft({
+        "source_excerpt": action, "actions": [action],
+    }, 0, source) is None
+
+
 @pytest.mark.parametrize(("summary", "action"), [
     ("held regular one-to-one meetings",
      "I held regular one-to-one meetings, recognised good work, gave feedback and agreed tasks to build confidence."),
