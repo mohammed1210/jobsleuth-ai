@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { Session } from '@supabase/supabase-js';
@@ -45,7 +45,14 @@ export default function ApplyPage() {
   const [candidateProfile, setCandidateProfile] = useState<CandidateProfile | null>(null);
   const [manualEntry, setManualEntry] = useState(false);
   const [importDraft, setImportDraft] = useState<EvidenceImportSuggestion | null>(null);
+  const reviewHeading = useRef<HTMLHeadingElement>(null);
+  const finishImport = useRef<(() => void) | null>(null);
+  const reviewTrigger = useRef<HTMLElement | null>(null);
   const bank = useRecords(session);
+
+  useEffect(() => {
+    if (importDraft) reviewHeading.current?.focus();
+  }, [importDraft]);
 
   useEffect(() => {
     const run = async () => {
@@ -104,10 +111,12 @@ export default function ApplyPage() {
     const payload = importDraft && !bank.editing
       ? { ...input, source: 'statement_import', confidence: input.confidence ?? importDraft.confidence }
       : input;
-    const saved = await bank.saveRecord(payload);
+    const saved = await bank.saveRecord(payload, importDraft ? null : bank.editing);
     if (!saved) return;
 
     if (importDraft) {
+      finishImport.current?.();
+      finishImport.current = null;
       setImportDraft(null);
       setManualEntry(false);
     }
@@ -191,7 +200,7 @@ export default function ApplyPage() {
           <h1 className="text-4xl font-bold text-gray-900">Saved examples</h1>
           <p className="text-gray-600 mt-3">Capture reusable proof from any role or sector. JobSleuth matches the same evidence to different vacancies without inventing experience.</p>
         </div>
-        {(error || bank.recordError) && <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-800">{error || bank.recordError}</div>}
+        {(error || (!importDraft && bank.recordError)) && <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-800">{error || bank.recordError}</div>}
 
         {session && !target?.cvDraft && (
           <CandidateProfilePanel
@@ -205,6 +214,10 @@ export default function ApplyPage() {
           <EvidenceImportPanel
             session={session}
             existingRecords={bank.records}
+            busySaving={bank.savingRecord}
+            loadingRecords={bank.loadingRecords}
+            reviewing={importDraft}
+            saveError={bank.recordError}
             onQuickSave={async (draft) => {
               bank.setEditing(null);
               const saved = await bank.saveRecord({
@@ -220,12 +233,16 @@ export default function ApplyPage() {
                 authority_context: draft.authority_context ?? null,
                 confidence: draft.confidence,
                 source: 'statement_import',
-              });
+              }, null);
               return Boolean(saved);
             }}
-            onReview={(draft) => {
+            onReview={(draft, onSaved) => {
+              reviewTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+              finishImport.current = onSaved;
+              bank.setRecordError(null);
               bank.setEditing(null);
               setManualEntry(false);
+              if (draft === importDraft) reviewHeading.current?.focus();
               setImportDraft(draft);
             }}
           />
@@ -298,12 +315,13 @@ export default function ApplyPage() {
         {importDraft && (
           <section className="mx-auto max-w-3xl rounded-2xl border border-brand-200 bg-brand-50 p-5">
             <p className="text-xs font-semibold uppercase tracking-wide text-brand-700">Review imported evidence</p>
-            <h2 className="mt-1 text-xl font-bold text-gray-900">{importDraft.title}</h2>
+            <h2 ref={reviewHeading} tabIndex={-1} className="mt-1 scroll-mt-24 text-xl font-bold text-gray-900">{importDraft.title}</h2>
             <p className="mt-1 text-sm text-gray-600">Check JobSleuth's extraction against the original wording before saving it as verified evidence.</p>
             {importDraft.source_excerpt && (
-              <blockquote className="mt-4 rounded-xl border bg-white p-4 text-sm leading-6 text-gray-700">
-                {importDraft.source_excerpt}
-              </blockquote>
+              <details className="mt-4 rounded-xl border bg-white p-4 text-sm leading-6 text-gray-700">
+                <summary className="cursor-pointer font-medium">Check original wording</summary>
+                <blockquote className="mt-2">{importDraft.source_excerpt}</blockquote>
+              </details>
             )}
             <p className="mt-2 text-xs text-gray-500">Source: {importDraft.source_filename}</p>
           </section>
@@ -312,15 +330,22 @@ export default function ApplyPage() {
         {(target || bank.editing || manualEntry || importDraft) && (
           <div className={(target?.cvDraft || importDraft) ? 'mx-auto max-w-3xl' : 'grid gap-8 lg:grid-cols-[420px_1fr]'}>
             <RecordForm
-              key={bank.editing?.id ?? (importDraft ? `import-${importDraft.source_filename}-${importDraft.source_index}` : `new-${bank.records.length}-${target?.requirement ?? 'general'}-${target?.cvDraft ? 'cv' : 'blank'}`)}
+              key={bank.editing?.id ?? (importDraft ? `import-${importDraft.file_index}-${importDraft.source_index}` : `new-${bank.records.length}-${target?.requirement ?? 'general'}-${target?.cvDraft ? 'cv' : 'blank'}`)}
               initial={bank.editing ?? importPrefill ?? cvPrefill}
               busy={bank.savingRecord}
+              importReview={Boolean(importDraft)}
+              saveError={importDraft ? bank.recordError : null}
               onSave={saveEvidence}
               showCancel={manualEntry}
               onCancel={() => {
                 bank.setEditing(null);
                 setImportDraft(null);
                 setManualEntry(false);
+                if (importDraft) {
+                  finishImport.current = null;
+                  bank.setRecordError(null);
+                  requestAnimationFrame(() => reviewTrigger.current?.focus());
+                }
                 if (target?.cvDraft) dismissTarget();
               }}
             />

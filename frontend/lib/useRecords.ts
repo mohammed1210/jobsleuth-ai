@@ -25,13 +25,16 @@ export function useRecords(session: Session | null) {
       .finally(() => setLoadingRecords(false));
   }, [session]);
 
-  const saveRecord = async (input: Pick<EvidenceCard, 'title'> & Partial<EvidenceCard>): Promise<EvidenceCard | null> => {
+  const saveRecord = async (
+    input: Pick<EvidenceCard, 'title'> & Partial<EvidenceCard>,
+    editedRecord = editing,
+  ): Promise<EvidenceCard | null> => {
     if (!session) return null;
     setSavingRecord(true);
     setRecordError(null);
     try {
-      if (editing) {
-        const saved = await updateEvidence(session, editing.id, input);
+      if (editedRecord) {
+        const saved = await updateEvidence(session, editedRecord.id, input);
         setRecords((current) => current.map((card) => card.id === saved.id ? saved : card));
         setEditing(null);
         return saved;
