@@ -23,13 +23,18 @@ def stage(client: httpx.Client, storage, now: int, metrics: dict) -> None:
                    expired=sample.expired, outside_uk=sample.outside_uk)
     metrics["staged"] = storage.rpc("himalayas_stage_batch", {"p_records": records}).execute().data
     rows = (
-        storage.table("himalayas_staged_live").select("source_url,publisher_updated_at")
+        storage.table("himalayas_staged_live")
+        .select("source_url,publisher_updated_at,application_url,expires_at")
         .order("checked_at", nullsfirst=True).order("source_url").limit(DETAIL_LIMIT).execute().data
     )
     for row in rows:
         time.sleep(PAGE_INTERVAL)
         version = int(datetime.fromisoformat(row["publisher_updated_at"]).timestamp())
-        outcome = check_job(client, row["source_url"], int(time.time()), expected_version=version)
+        expiry = int(datetime.fromisoformat(row["expires_at"]).timestamp())
+        outcome = check_job(
+            client, row["source_url"], int(time.time()), expected_version=version,
+            expected_application_url=row["application_url"], expected_expiry=expiry,
+        )
         if outcome == "closed":
             result = storage.rpc("himalayas_stage_withdrawal", {
                 "p_url": row["source_url"], "p_version": row["publisher_updated_at"],

@@ -189,6 +189,22 @@ class HimalayasPreflightTests(unittest.TestCase):
             with client_for(lambda request: httpx.Response(200, json={"job": payload})) as client:
                 self.assertEqual(check_job(client, guid(), 100, expected_version=version), "unverified")
 
+    def test_detail_must_match_staged_application_url_and_expiry_even_at_same_version(self):
+        staged = job()
+        for detail, expected in (
+            (staged, "open"),
+            (job(applicationLink="https://example.com/apply?ref=corrected"), "unverified"),
+            (job(expiryDate=250), "unverified"),
+        ):
+            with self.subTest(expected=expected, detail=detail), client_for(
+                lambda request: httpx.Response(200, json={"job": detail})
+            ) as client:
+                self.assertEqual(check_job(
+                    client, guid(), 100, expected_version=staged["pubDate"],
+                    expected_application_url=staged["applicationLink"],
+                    expected_expiry=staged["expiryDate"],
+                ), expected)
+
     def test_detail_rejects_mismatched_identity_and_propagates_temporary_error(self):
         with client_for(lambda request: httpx.Response(
             200, json={"job": job(guid=guid("another"))}

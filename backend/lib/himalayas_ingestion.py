@@ -186,6 +186,8 @@ def sample_gb(client: httpx.Client, now: int, *, max_pages: int = 1) -> Sample:
 def check_job(
     client: httpx.Client, guid: str, now: int, *,
     expected_version: int | None = None,
+    expected_application_url: str | None = None,
+    expected_expiry: int | None = None,
 ) -> Literal["open", "closed", "not_found", "unverified"]:
     """Check a known provider identity without following its application URL."""
     url = f"{SOURCE_URL}/jobs/api{_job_path(guid)}"
@@ -200,6 +202,11 @@ def check_job(
     job = normalize(payload.get("job") if isinstance(payload, dict) else None)
     if job.external_id != guid:
         raise ValueError("Himalayas detail identity mismatch")
-    if not job.eligible_in_uk or (expected_version is not None and job.updated_at != expected_version):
+    if (
+        not job.eligible_in_uk
+        or (expected_version is not None and job.updated_at != expected_version)
+        or (expected_application_url is not None and job.application_url != expected_application_url)
+        or (expected_expiry is not None and job.expires_at != expected_expiry)
+    ):
         return "unverified"
     return "open" if job.expires_at > now else "closed"

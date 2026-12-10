@@ -54,27 +54,37 @@ def test_ingest_does_not_contact_storage_without_explicit_opt_in(monkeypatch):
 
 def test_ingest_records_detail_status_without_inferring_withdrawal(monkeypatch):
     version = "2030-01-01T00:00:00Z"
+    expiry = "2030-01-02T00:00:00Z"
+    application_url = "https://example.invalid/apply?ref=exact%2Bsource"
     storage = Mock()
     query = storage.table.return_value.select.return_value
     query.order.return_value = query
     query.limit.return_value.execute.return_value.data = [
-        {"source_url": SOURCE_URL + str(i), "publisher_updated_at": version}
-        for i in range(3)
+        {"source_url": SOURCE_URL + str(i), "publisher_updated_at": version,
+         "application_url": application_url, "expires_at": expiry}
+        for i in range(4)
     ]
     storage.rpc.return_value.execute.return_value.data = 1
     monkeypatch.setattr(ingest_himalayas, "sample_gb", lambda *_: SimpleNamespace(
         vacancies=(), records=0, duplicates=0, expired=0, outside_uk=0,
     ))
     monkeypatch.setattr(ingest_himalayas.time, "sleep", lambda _: None)
-    monkeypatch.setattr(ingest_himalayas, "check_job", Mock(side_effect=["open", "not_found", "closed"]))
+    check_job = Mock(side_effect=["open", "not_found", "closed", "unverified"])
+    monkeypatch.setattr(ingest_himalayas, "check_job", check_job)
     metrics = {"withdrawn": 0, "verified_open": 0, "unknown": 0}
     storage.rpc.return_value.execute.side_effect = [SimpleNamespace(data=0), SimpleNamespace(data=True)]
     ingest_himalayas.stage(Mock(), storage, 1, metrics)
     assert metrics == {"sampled": 0, "duplicates": 0, "expired": 0, "outside_uk": 0,
-                       "staged": 0, "withdrawn": 1, "verified_open": 1, "unknown": 1}
+                       "staged": 0, "withdrawn": 1, "verified_open": 1, "unknown": 2}
+    assert check_job.call_args.kwargs == {
+        "expected_version": 1893456000,
+        "expected_application_url": application_url,
+        "expected_expiry": 1893542400,
+    }
     storage.rpc.assert_any_call("himalayas_stage_withdrawal", {
         "p_url": SOURCE_URL + "2", "p_version": version,
     })
     writes = storage.table.return_value.update.call_args_list
     assert writes[0].args[0]["verified_open_at"]
     assert writes[1].args[0]["verified_open_at"] is None
+    assert writes[2].args[0]["verified_open_at"] is None

@@ -25,6 +25,12 @@ type RemoteJob = {
   expires_at: string;
 };
 
+function formatSalaryBounds({ minimum, maximum }: NonNullable<RemoteJob['salary']>): string {
+  if (minimum && maximum) return minimum === maximum ? minimum : `${minimum} – ${maximum}`;
+  if (minimum) return `From ${minimum}`;
+  return maximum ? `Up to ${maximum}` : '';
+}
+
 async function loadRemoteJobs(): Promise<RemoteJob[] | null> {
   try {
     const result = await fetch(`${getBackendUrl()}/jobs/himalayas`, {
@@ -58,8 +64,8 @@ export default async function RemoteJobsPage() {
             {job.timezone_offsets.length > 0 && (
               <p>Advertised UTC offsets {job.timezone_offsets.join(', ')}</p>
             )}
-            {job.salary && (
-              <p>{[...new Set([job.salary.minimum, job.salary.maximum])].filter(Boolean).join(' – ')} {job.salary.currency} · {job.salary.period}</p>
+            {job.salary && (job.salary.minimum || job.salary.maximum) && (
+              <p>{formatSalaryBounds(job.salary)} {job.salary.currency} · {job.salary.period}</p>
             )}
             <p>Closes <time dateTime={job.expires_at}>{closingDate.format(new Date(job.expires_at))}</time> UK time</p>
             <div className="flex flex-wrap items-center gap-4">
