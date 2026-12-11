@@ -21,6 +21,7 @@
     "lib/jobApplicationHandoff.ts",
     "lib/extractionGate.ts",
     "tests/applicationInstructions.smoke.test.ts",
+    "tests/applicationDraftState.smoke.test.ts",
     "tests/pilotFeedbackForm.smoke.test.ts",
     "tests/evidenceImportDedupe.smoke.test.ts",
     "tests/evidenceImportUpload.smoke.test.ts",

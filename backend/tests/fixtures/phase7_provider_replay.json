@@ -1,0 +1,402 @@
+{
+  "administration": {
+    "extraction": {
+      "items": [
+        {
+          "text": "Experience of office administration",
+          "category": "essential",
+          "source_text": "Experience of office administration",
+          "confidence": 1.0,
+          "explicit_blocker": false
+        },
+        {
+          "text": "Ability to answer telephone enquiries",
+          "category": "essential",
+          "source_text": "ability to answer telephone enquiries",
+          "confidence": 1.0,
+          "explicit_blocker": false
+        },
+        {
+          "text": "Experience reviewing visitor access reports",
+          "category": "essential",
+          "source_text": "Experience reviewing visitor access reports",
+          "confidence": 1.0,
+          "explicit_blocker": false
+        },
+        {
+          "text": "Ability to communicate with families",
+          "category": "essential",
+          "source_text": "Ability to communicate with families",
+          "confidence": 1.0,
+          "explicit_blocker": false
+        },
+        {
+          "text": "Right to work in the UK",
+          "category": "eligibility",
+          "source_text": "You must have the right to work in the UK.",
+          "confidence": 1.0,
+          "explicit_blocker": true
+        }
+      ]
+    },
+    "matching": {
+      "assessments": [
+        {
+          "requirement_id": "1",
+          "matches": [
+            {
+              "evidence_id": "administration",
+              "strength": "partial",
+              "score": 65,
+              "confidence": 0.98,
+              "why": "The candidate maintained booking records and arranged staff meetings.",
+              "gaps": [
+                "Telephone enquiries not demonstrated"
+              ],
+              "supporting_fact_ids": [
+                "f0",
+                "f1"
+              ]
+            },
+            {
+              "evidence_id": "telephone",
+              "strength": "partial",
+              "score": 65,
+              "confidence": 0.99,
+              "why": "The candidate answered telephone enquiries and confirmed collection instructions.",
+              "gaps": [
+                "Office administration not demonstrated"
+              ],
+              "supporting_fact_ids": [
+                "f4",
+                "f5"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "writing": {
+      "paragraphs": [
+        {
+          "text": "I updated booking records in a spreadsheet and arranged staff meetings while the exhibitions team prepared for a weekend event. This gave the team a current register for each activity.",
+          "requirement_indices": [
+            0
+          ],
+          "evidence_ids": [
+            "administration"
+          ],
+          "supporting_fact_ids": [
+            "administration:situation:0",
+            "administration:actions:0",
+            "administration:outcome:0"
+          ]
+        },
+        {
+          "text": "I answered telephone enquiries at a theatre desk and confirmed ticket collection instructions. Callers collected their tickets at the correct entrance.",
+          "requirement_indices": [
+            0
+          ],
+          "evidence_ids": [
+            "telephone"
+          ],
+          "supporting_fact_ids": [
+            "telephone:situation:0",
+            "telephone:actions:0",
+            "telephone:outcome:0"
+          ]
+        },
+        {
+          "text": "I reviewed visitor access reports and identified an incomplete ramp entry while the visitor services lead was reviewing access routes. The access officer corrected the register before opening.",
+          "requirement_indices": [
+            1
+          ],
+          "evidence_ids": [
+            "reports"
+          ],
+          "supporting_fact_ids": [
+            "reports:situation:0",
+            "reports:actions:0",
+            "reports:outcome:0"
+          ]
+        },
+        {
+          "text": "When the museum changed the entrance to a family workshop, I communicated with families and explained where the revised check-in desk would be. Families reached the workshop before it started.",
+          "requirement_indices": [
+            2
+          ],
+          "evidence_ids": [
+            "families"
+          ],
+          "supporting_fact_ids": [
+            "families:situation:0",
+            "families:actions:0",
+            "families:outcome:0"
+          ]
+        }
+      ]
+    }
+  },
+  "civil-service": {
+    "extraction": {
+      "items": [
+        {
+          "text": "Ability to make effective decisions",
+          "category": "essential",
+          "source_text": "Ability to make effective decisions",
+          "confidence": 1.0,
+          "explicit_blocker": false
+        },
+        {
+          "text": "Ability to deliver at pace under pressure",
+          "category": "essential",
+          "source_text": "Ability to deliver at pace under pressure",
+          "confidence": 1.0,
+          "explicit_blocker": false
+        },
+        {
+          "text": "Ability to communicate casework decisions",
+          "category": "essential",
+          "source_text": "Ability to communicate casework decisions",
+          "confidence": 1.0,
+          "explicit_blocker": false
+        },
+        {
+          "text": "Previous experience chairing formal appeals",
+          "category": "essential",
+          "source_text": "Previous experience chairing formal appeals",
+          "confidence": 1.0,
+          "explicit_blocker": false
+        },
+        {
+          "text": "Right to work in the UK",
+          "category": "eligibility",
+          "source_text": "You must have the right to work in the UK.",
+          "confidence": 1.0,
+          "explicit_blocker": true
+        }
+      ]
+    },
+    "matching": {
+      "assessments": [
+        {
+          "requirement_id": "4",
+          "matches": []
+        }
+      ]
+    },
+    "writing": {
+      "paragraphs": [
+        {
+          "text": "When case records gave different accounts of a handover, I compared them and asked the duty officer to confirm what had happened. I recommended correcting the case record, and the duty officer agreed.",
+          "requirement_indices": [
+            0
+          ],
+          "evidence_ids": [
+            "civil-0"
+          ],
+          "supporting_fact_ids": [
+            "civil-0:situation:0",
+            "civil-0:actions:0",
+            "civil-0:outcome:0"
+          ]
+        },
+        {
+          "text": "With a casework bundle due before the afternoon handover, I adjusted the casework order and prioritised urgent tasks. I completed the bundle, and it was checked and delivered before the scheduled deadline.",
+          "requirement_indices": [
+            1
+          ],
+          "evidence_ids": [
+            "civil-1"
+          ],
+          "supporting_fact_ids": [
+            "civil-1:situation:0",
+            "civil-1:actions:0",
+            "civil-1:outcome:0"
+          ]
+        },
+        {
+          "text": "I briefed service colleagues on casework decisions affecting them and explained what evidence had been reviewed. This helped them respond consistently to enquiries.",
+          "requirement_indices": [
+            2
+          ],
+          "evidence_ids": [
+            "civil-2"
+          ],
+          "supporting_fact_ids": [
+            "civil-2:situation:0",
+            "civil-2:actions:0",
+            "civil-2:outcome:0"
+          ]
+        }
+      ]
+    }
+  },
+  "education": {
+    "extraction": {
+      "items": [
+        {
+          "text": "Experience reviewing pupil attendance records",
+          "category": "essential",
+          "source_text": "Experience reviewing pupil attendance records",
+          "confidence": 1.0,
+          "explicit_blocker": false
+        },
+        {
+          "text": "Right to work in the UK",
+          "category": "eligibility",
+          "source_text": "You must have the right to work in the UK.",
+          "confidence": 1.0,
+          "explicit_blocker": true
+        },
+        {
+          "text": "Current Qualified Teacher Status",
+          "category": "eligibility",
+          "source_text": "You must hold current Qualified Teacher Status.",
+          "confidence": 1.0,
+          "explicit_blocker": true
+        }
+      ]
+    }
+  },
+  "private-sector": {
+    "extraction": {
+      "items": [
+        {
+          "text": "Experience inspecting pallet condition records",
+          "category": "essential",
+          "source_text": "Experience inspecting pallet condition records as well as ability to brief dispatch supervisors",
+          "confidence": 1.0,
+          "explicit_blocker": false
+        },
+        {
+          "text": "Ability to brief dispatch supervisors",
+          "category": "essential",
+          "source_text": "Experience inspecting pallet condition records as well as ability to brief dispatch supervisors",
+          "confidence": 1.0,
+          "explicit_blocker": false
+        },
+        {
+          "text": "Ability to deliver work on time",
+          "category": "essential",
+          "source_text": "Ability to deliver work on time",
+          "confidence": 1.0,
+          "explicit_blocker": false
+        },
+        {
+          "text": "Experience operating powered lifting equipment",
+          "category": "essential",
+          "source_text": "Experience operating powered lifting equipment",
+          "confidence": 1.0,
+          "explicit_blocker": false
+        },
+        {
+          "text": "Right to work in the UK",
+          "category": "eligibility",
+          "source_text": "You must have the right to work in the UK.",
+          "confidence": 1.0,
+          "explicit_blocker": true
+        }
+      ]
+    },
+    "matching": {
+      "assessments": [
+        {
+          "requirement_id": "1",
+          "matches": [
+            {
+              "evidence_id": "pallets",
+              "strength": "partial",
+              "score": 55,
+              "confidence": 0.99,
+              "why": "The candidate inspected pallet condition records and flagged missing entries.",
+              "gaps": [
+                "No dispatch supervisor briefing shown"
+              ],
+              "supporting_fact_ids": [
+                "f4"
+              ]
+            },
+            {
+              "evidence_id": "briefing",
+              "strength": "partial",
+              "score": 50,
+              "confidence": 0.99,
+              "why": "The candidate briefed dispatch supervisors on a revised handover process.",
+              "gaps": [
+                "No pallet condition record inspection shown"
+              ],
+              "supporting_fact_ids": [
+                "f0"
+              ]
+            }
+          ]
+        },
+        {
+          "requirement_id": "3",
+          "matches": [
+            {
+              "evidence_id": "equipment-observer",
+              "strength": "missing",
+              "score": 0,
+              "confidence": 0.99,
+              "why": "The candidate observed an operator but did not operate the equipment in this instance.",
+              "gaps": [
+                "No operation experience demonstrated"
+              ],
+              "supporting_fact_ids": [
+                "f12"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "writing": {
+      "paragraphs": [
+        {
+          "text": "I inspected pallet condition records and flagged missing damage entries during a depot investigation into recurring transfer damage. The stock controller updated the transfer log.",
+          "requirement_indices": [
+            0
+          ],
+          "evidence_ids": [
+            "pallets"
+          ],
+          "supporting_fact_ids": [
+            "pallets:actions:0",
+            "pallets:situation:0",
+            "pallets:outcome:0"
+          ]
+        },
+        {
+          "text": "I briefed dispatch supervisors on a revised handover process at a separate depot. They subsequently used the revised procedure.",
+          "requirement_indices": [
+            0
+          ],
+          "evidence_ids": [
+            "briefing"
+          ],
+          "supporting_fact_ids": [
+            "briefing:actions:0",
+            "briefing:situation:0",
+            "briefing:outcome:0"
+          ]
+        },
+        {
+          "text": "I sequenced work orders and completed a shift dispatch checklist, delivering it before its midday deadline.",
+          "requirement_indices": [
+            1
+          ],
+          "evidence_ids": [
+            "dispatch-report"
+          ],
+          "supporting_fact_ids": [
+            "dispatch-report:actions:0",
+            "dispatch-report:situation:0",
+            "dispatch-report:outcome:0"
+          ]
+        }
+      ]
+    }
+  }
+}

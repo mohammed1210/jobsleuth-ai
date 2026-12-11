@@ -1,0 +1,136 @@
+{
+  "administration": [
+    {
+      "text": "Right to work in the UK",
+      "category": "eligibility",
+      "source_text": "You must have the right to work in the UK.",
+      "confidence": 1.0,
+      "explicit_blocker": true
+    },
+    {
+      "text": "Experience of office administration",
+      "category": "essential",
+      "source_text": "Experience of office administration",
+      "confidence": 1.0,
+      "explicit_blocker": false
+    },
+    {
+      "text": "Ability to answer telephone enquiries",
+      "category": "essential",
+      "source_text": "ability to answer telephone enquiries",
+      "confidence": 1.0,
+      "explicit_blocker": false
+    },
+    {
+      "text": "Experience reviewing visitor access reports",
+      "category": "essential",
+      "source_text": "Experience reviewing visitor access reports",
+      "confidence": 1.0,
+      "explicit_blocker": false
+    },
+    {
+      "text": "Ability to communicate with families",
+      "category": "essential",
+      "source_text": "Ability to communicate with families",
+      "confidence": 1.0,
+      "explicit_blocker": false
+    }
+  ],
+  "civil-service": [
+    {
+      "text": "Right to work in the UK",
+      "category": "eligibility",
+      "source_text": "You must have the right to work in the UK.",
+      "confidence": 1.0,
+      "explicit_blocker": true
+    },
+    {
+      "text": "Ability to make effective decisions",
+      "category": "essential",
+      "source_text": "Ability to make effective decisions",
+      "confidence": 1.0,
+      "explicit_blocker": false
+    },
+    {
+      "text": "Ability to deliver at pace under pressure",
+      "category": "essential",
+      "source_text": "Ability to deliver at pace under pressure",
+      "confidence": 1.0,
+      "explicit_blocker": false
+    },
+    {
+      "text": "Ability to communicate casework decisions",
+      "category": "essential",
+      "source_text": "Ability to communicate casework decisions",
+      "confidence": 1.0,
+      "explicit_blocker": false
+    },
+    {
+      "text": "Previous experience chairing formal appeals",
+      "category": "essential",
+      "source_text": "Previous experience chairing formal appeals",
+      "confidence": 1.0,
+      "explicit_blocker": false
+    }
+  ],
+  "education": [
+    {
+      "text": "Right to work in the UK",
+      "category": "eligibility",
+      "source_text": "You must have the right to work in the UK.",
+      "confidence": 1.0,
+      "explicit_blocker": true
+    },
+    {
+      "text": "Current Qualified Teacher Status",
+      "category": "eligibility",
+      "source_text": "You must hold current Qualified Teacher Status.",
+      "confidence": 1.0,
+      "explicit_blocker": true
+    },
+    {
+      "text": "Experience reviewing pupil attendance records",
+      "category": "essential",
+      "source_text": "Experience reviewing pupil attendance records",
+      "confidence": 1.0,
+      "explicit_blocker": false
+    }
+  ],
+  "private-sector": [
+    {
+      "text": "Right to work in the UK",
+      "category": "eligibility",
+      "source_text": "You must have the right to work in the UK.",
+      "confidence": 1.0,
+      "explicit_blocker": true
+    },
+    {
+      "text": "Experience inspecting pallet condition records",
+      "category": "essential",
+      "source_text": "Experience inspecting pallet condition records as well as ability to brief dispatch supervisors",
+      "confidence": 1.0,
+      "explicit_blocker": false
+    },
+    {
+      "text": "Ability to brief dispatch supervisors",
+      "category": "essential",
+      "source_text": "Experience inspecting pallet condition records as well as ability to brief dispatch supervisors",
+      "confidence": 1.0,
+      "explicit_blocker": false
+    },
+    {
+      "text": "Ability to deliver work on time",
+      "category": "essential",
+      "source_text": "Ability to deliver work on time",
+      "confidence": 1.0,
+      "explicit_blocker": false
+    },
+    {
+      "text": "Experience operating powered lifting equipment",
+      "category": "essential",
+      "source_text": "Experience operating powered lifting equipment",
+      "confidence": 1.0,
+      "explicit_blocker": false
+    }
+  ]
+}

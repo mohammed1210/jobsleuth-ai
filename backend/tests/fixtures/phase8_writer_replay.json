@@ -1,0 +1,138 @@
+{
+  "original-dispatch": {
+    "paragraphs": [
+      {
+        "text": "I inspected pallet condition records and flagged missing damage entries during a depot investigation into recurring transfer damage. The stock controller updated the transfer log.",
+        "requirement_indices": [
+          0
+        ],
+        "evidence_ids": [
+          "pallets"
+        ],
+        "supporting_fact_ids": [
+          "pallets:situation:0",
+          "pallets:actions:0",
+          "pallets:outcome:0"
+        ]
+      },
+      {
+        "text": "At a separate depot, I briefed dispatch supervisors on a revised handover process. The supervisors used the revised procedure.",
+        "requirement_indices": [
+          0
+        ],
+        "evidence_ids": [
+          "briefing"
+        ],
+        "supporting_fact_ids": [
+          "briefing:situation:0",
+          "briefing:actions:0",
+          "briefing:outcome:0"
+        ]
+      },
+      {
+        "text": "I sequenced work orders and completed a dispatch checklist that was due before midday. The checklist was delivered before midday.",
+        "requirement_indices": [
+          1
+        ],
+        "evidence_ids": [
+          "dispatch-report"
+        ],
+        "supporting_fact_ids": [
+          "dispatch-report:situation:0",
+          "dispatch-report:actions:0",
+          "dispatch-report:outcome:0"
+        ]
+      }
+    ]
+  },
+  "team-submission": {
+    "paragraphs": [
+      {
+        "text": "With a monthly audit pack due before a compliance review, I prioritised urgent tasks and completed the pack. The compliance team submitted it before the scheduled deadline.",
+        "requirement_indices": [
+          0
+        ],
+        "evidence_ids": [
+          "team-submission-0"
+        ],
+        "supporting_fact_ids": [
+          "team-submission-0:situation:0",
+          "team-submission-0:actions:0",
+          "team-submission-0:outcome:0"
+        ]
+      }
+    ]
+  },
+  "unknown-forwarding": {
+    "paragraphs": [
+      {
+        "text": "I checked archive accession records and corrected duplicate entries while the register was being prepared for a monthly accession review. The monthly accession summary was forwarded to the registrar.",
+        "requirement_indices": [
+          0
+        ],
+        "evidence_ids": [
+          "unknown-forwarding-0"
+        ],
+        "supporting_fact_ids": [
+          "unknown-forwarding-0:actions:0",
+          "unknown-forwarding-0:situation:0",
+          "unknown-forwarding-0:outcome:0"
+        ]
+      }
+    ]
+  },
+  "manager-approval": {
+    "paragraphs": [
+      {
+        "text": "For a renewed contract, I reviewed supplier quotes with differing service terms and recommended the supplier with the strongest terms. The procurement manager approved the purchase.",
+        "requirement_indices": [
+          0
+        ],
+        "evidence_ids": [
+          "manager-approval-0"
+        ],
+        "supporting_fact_ids": [
+          "manager-approval-0:situation:0",
+          "manager-approval-0:actions:0",
+          "manager-approval-0:outcome:0"
+        ]
+      }
+    ]
+  },
+  "personal-submission": {
+    "paragraphs": [
+      {
+        "text": "I sequenced the outgoing checks, completed the handover report and submitted it to the shift lead before the agreed deadline. The report was needed before the late shift started.",
+        "requirement_indices": [
+          0
+        ],
+        "evidence_ids": [
+          "personal-submission-0"
+        ],
+        "supporting_fact_ids": [
+          "personal-submission-0:situation:0",
+          "personal-submission-0:actions:0",
+          "personal-submission-0:outcome:0"
+        ]
+      }
+    ]
+  },
+  "team-dispatch": {
+    "paragraphs": [
+      {
+        "text": "During preparations to hand over a disrupted service, I reviewed incident records and briefed duty staff about unresolved calls. The operations team dispatched a revised briefing before the changeover.",
+        "requirement_indices": [
+          0
+        ],
+        "evidence_ids": [
+          "team-dispatch-0"
+        ],
+        "supporting_fact_ids": [
+          "team-dispatch-0:situation:0",
+          "team-dispatch-0:actions:0",
+          "team-dispatch-0:outcome:0"
+        ]
+      }
+    ]
+  }
+}

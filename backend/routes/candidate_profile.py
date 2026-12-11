@@ -425,7 +425,7 @@ def _fallback_profile(text: str) -> CandidateProfileData:
 
 
 def _openai_profile(text: str) -> CandidateProfileData | None:
-    if not settings.OPENAI_API_KEY:
+    if settings.ISOLATED_STAGING or not settings.OPENAI_API_KEY:
         return None
     text = "\n".join(_clean_cv_lines(text))
     try:

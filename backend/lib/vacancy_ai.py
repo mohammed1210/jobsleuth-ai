@@ -68,9 +68,9 @@ def semantic_extract(vacancy_text: str) -> list[dict[str, Any]] | None:
     try:
         from openai import OpenAI
 
-        client = OpenAI(api_key=settings.OPENAI_API_KEY)
+        client = OpenAI(api_key=settings.OPENAI_API_KEY, timeout=30.0, max_retries=0)
         response = client.chat.completions.create(
-            model="gpt-4o-mini",
+            model=settings.OPENAI_VACANCY_MODEL,
             response_format={"type": "json_object"},
             messages=[
                 {
@@ -98,8 +98,9 @@ def semantic_extract(vacancy_text: str) -> list[dict[str, Any]] | None:
                 },
                 {"role": "user", "content": vacancy_text[:24000]},
             ],
-            temperature=0,
-            max_tokens=2200,
+            max_completion_tokens=2200,
+            store=False,
+            service_tier="default",
         )
         content = response.choices[0].message.content or "{}"
         payload = json.loads(content)

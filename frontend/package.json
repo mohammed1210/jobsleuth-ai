@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "next lint",
     "type-check": "tsc --noEmit",
-    "test": "rm -rf .test-dist && tsc -p tsconfig.smoke.json && node --test .test-dist/tests/*.smoke.test.js"
+    "test": "rm -rf .test-dist && tsc -p tsconfig.smoke.json && node --test .test-dist/tests/*.smoke.test.js",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.4",
@@ -20,6 +21,7 @@
     "stripe": "^17.4.0"
   },
   "devDependencies": {
+    "@playwright/test": "1.65.1",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",

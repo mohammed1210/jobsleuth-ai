@@ -64,6 +64,9 @@ export async function buildApplication(
     category: requirement.category,
     match_strength: requirement.match_strength,
     evidence_ids: evidenceIdsForRequirement(requirement),
+    evidence_facts: requirement.evidence
+      .filter((item) => item.id && item.supporting_facts?.length && (item.strength === 'strong' || item.strength === 'partial'))
+      .map((item) => ({ evidence_id: item.id, facts: item.supporting_facts })),
   }));
 
   const usedIds = new Set(requirements.flatMap((requirement) => requirement.evidence_ids));
