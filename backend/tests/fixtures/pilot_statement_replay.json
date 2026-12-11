@@ -1,0 +1,71 @@
+{
+  "advert": "Casework Officer\nExample Department for Licensing\n\nWhat you will need:\n- Ability to make effective decisions\n- Ability to deliver at pace under pressure\n- Ability to communicate casework decisions\n- Experience answering telephone enquiries\n- Ability to reconcile data in spreadsheets\n- Ability to review and compare supplier quotations\n- Previous experience chairing formal appeals\n\nEligibility:\n- You must have the right to work in the UK.\n\nHow to apply\nPlease submit a supporting statement of up to 500 words.",
+  "format": "statement_of_suitability",
+  "word_limit": 500,
+  "evidence_cards": [
+    {
+      "id": "pilot-casework-0",
+      "title": "pilot-casework example 1",
+      "situation": "Two records gave different accounts of a case handover.",
+      "actions": [
+        "I made an effective decision by comparing the case records and asking the duty officer to confirm the handover."
+      ],
+      "outcome": "I recommended correcting the case record and the duty officer agreed."
+    },
+    {
+      "id": "pilot-casework-1",
+      "title": "pilot-casework example 2",
+      "situation": "A casework bundle was due before the afternoon handover.",
+      "actions": [
+        "I adjusted the casework order, prioritised urgent tasks and completed the bundle."
+      ],
+      "outcome": "The checked bundle was delivered before the scheduled deadline."
+    },
+    {
+      "id": "pilot-casework-2",
+      "title": "pilot-casework example 3",
+      "situation": "The casework review affected service colleagues.",
+      "actions": [
+        "I communicated casework decisions by briefing service colleagues and explaining what evidence had been reviewed."
+      ],
+      "outcome": "Colleagues could respond consistently to enquiries."
+    },
+    {
+      "id": "pilot-casework-3",
+      "title": "pilot-casework example 4",
+      "situation": "Applicants called about a revised licence form.",
+      "actions": [
+        "I answered telephone enquiries, explained which sections had changed and showed callers where to find the current form."
+      ],
+      "outcome": "Callers could identify what they needed before submitting their forms."
+    },
+    {
+      "id": "pilot-casework-4",
+      "title": "pilot-casework example 5",
+      "situation": "The weekly register showed two conflicting totals.",
+      "actions": [
+        "I reconciled data in spreadsheets by comparing case references, identifying duplicate rows and documenting the corrections."
+      ],
+      "outcome": "The team used the corrected register at its weekly review."
+    },
+    {
+      "id": "pilot-casework-5",
+      "title": "pilot-casework example 6",
+      "situation": "The office needed revised printing quotes before renewing its order.",
+      "actions": [
+        "I compared supplier quotations against the specification, logged the price differences and set out my recommendation."
+      ],
+      "outcome": "The procurement manager approved the purchase after reviewing the recommendation."
+    }
+  ],
+  "criteria": [
+    "Ability to make effective decisions",
+    "Ability to deliver at pace under pressure",
+    "Ability to communicate casework decisions",
+    "Experience answering telephone enquiries",
+    "Ability to reconcile data in spreadsheets",
+    "Ability to review and compare supplier quotations",
+    "Previous experience chairing formal appeals"
+  ],
+  "draft": "When case records gave different accounts of a handover, I compared them and asked the duty officer to confirm what had happened. I recommended correcting the case record, and the duty officer agreed.\n\nWhen a casework bundle was due before the afternoon handover, I adjusted the casework order, prioritised urgent tasks and completed the bundle. The checked bundle was delivered before the scheduled deadline.\n\nFollowing a casework review that affected service colleagues, I briefed them on the decisions and explained what evidence had been reviewed. This enabled colleagues to respond consistently to enquiries.\n\nI answered telephone enquiries from applicants about a revised licence form, explaining which sections had changed and showing callers where to find the current form. Callers could then identify what they needed before submitting their forms.\n\nI reconciled spreadsheet data by comparing case references, identifying duplicate rows and documenting the corrections. The team used the corrected register at its weekly review.\n\nWhen the office needed revised printing quotes before renewing its order, I compared supplier quotations against the specification, logged the price differences and set out my recommendation. The procurement manager reviewed the recommendation and approved the purchase."
+}

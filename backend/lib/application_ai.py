@@ -199,6 +199,20 @@ def semantic_application_draft(
             "Write first-person responses addressing supported criteria without repetition. Prioritise essential criteria and use grounded actions, outcomes and reflection to add useful depth."
         )
 
+    if application_type == "statement_of_suitability" and word_limit >= 500:
+        # A long statement is a development opportunity, not a minimum for
+        # thin evidence. Keep the existing maximum and validator word limit.
+        target_min = max(1, word_limit * 3 // 5)
+        target_max = word_limit
+        style_instruction += (
+            " Organise the statement around the work the target role requires. Vary paragraph openings. "
+            "Connect related examples by the skill they demonstrate, keeping incidents and citations distinct. "
+            "Develop the strongest examples first: explain the problem the recorded steps addressed, "
+            "how the approach worked and why that evidence matters for this role. "
+            "Use the remaining examples concisely. Do not infer motives, causal effects or unrecorded results. "
+            "Read the paragraphs together before returning them and remove repetitive evidence-card summaries."
+        )
+
     try:
         from openai import OpenAI
 

@@ -196,6 +196,25 @@ def _dedupe_text(values: list[str], *, limit: int = 12) -> list[str]:
     return output
 
 
+# Recover only explicit personal actions in the verified incident. Other wording
+# still uses the provider's grounded field citations and remains visible for review.
+_PERSONAL_ACTION = re.compile(
+    r"^I (?:held|worked|assessed|contributed|reviewed|compared|checked|arranged|"
+    r"escalated|explained|documented|recorded|revised|gave|agreed|changed|"
+    r"coordinated|contacted|prepared|completed|reconciled|identified|reported)\b", re.I,
+)
+_UNKNOWN_RESULT = re.compile(
+    r"^(?:I (?:have|had) no (?:evidence|information) (?:about|on|of|whether)\b|"
+    r"(?:the )?(?:outcome|result) (?:was|is|remains) (?:unknown|unconfirmed|unrecorded)\b)",
+    re.I,
+)
+
+
+def _known_outcome(text: str) -> str:
+    return " ".join(sentence for sentence in re.split(r"(?<=[.!?])\s+", text)
+                    if not _UNKNOWN_RESULT.match(sentence))
+
+
 def _normalise_import_draft(raw: dict[str, Any], index: int, source_text: str) -> EvidenceImportDraft | None:
     quote = _canonical_grounding_text(str(raw.get("source_excerpt") or ""))
     if not quote:
@@ -249,12 +268,37 @@ def _normalise_import_draft(raw: dict[str, Any], index: int, source_text: str) -
         )
 
     raw_actions = raw.get("actions")
+    # Older/unstructured completions sometimes supply one action as a scalar.
+    if isinstance(raw_actions, str):
+        raw_actions = [raw_actions]
     actions = list(dict.fromkeys(filter(None, map(passage, raw_actions)))) if isinstance(raw_actions, list) else []
     situation = passage(raw.get("situation"))
     task = passage(raw.get("task"))
     outcome = passage(raw.get("outcome"))
     reflection = passage(raw.get("reflection"))
     authority_context = passage(raw.get("authority_context")) or None
+    outcome = _known_outcome(outcome)
+
+    # Infer no actor inside dialogue. A quote can start before the selected
+    # excerpt, so inspect the source paragraph containing each sentence.
+    paragraphs = [_canonical_grounding_text(block) for block in re.split(r"\n+", source_text)]
+    plain_paragraphs = [
+        block for block in paragraphs
+        if not re.search(r'"|(?<!\w)\'|\'(?!\w)|:', block)
+    ]
+    for start, _, sentence in scope:
+        # Double-quoted testimony can span paragraphs in an imported document.
+        if source[:start].count('"') % 2:
+            continue
+        if not _PERSONAL_ACTION.match(sentence) or sentence in (situation, task, outcome, reflection, authority_context):
+            continue
+        canonical = _canonical_grounding_text(sentence)
+        if (sum(block.count(canonical) for block in paragraphs) == 1
+                and any(canonical in block for block in plain_paragraphs)
+                and not any(sentence in action for action in actions)):
+            actions.append(sentence)
+
+    actions.sort(key=lambda action: canonical_scope.index(_canonical_grounding_text(action)))
     if not any((situation, task, actions, outcome, reflection, authority_context)):
         return None
 
@@ -310,7 +354,7 @@ def _openai_evidence_import(text: str, filename: str) -> list[EvidenceImportDraf
                         "reduce a series of actions to its first step or shortest summary. Copy each sentence once per field. "
                         "For each example return: title, situation, task, "
                         "actions (array), outcome, reflection, tags (array), behaviours (array), skills (array), authority_context, "
-                        "and source_excerpt. Use only explicitly named skill, behaviour and tag labels. Leave any missing field empty. "
+                        "and source_excerpt. Use only explicitly named skill, behaviour and tag labels. Leave unknown or unobserved outcomes empty. For actions return an array of verbatim quotations. If a sentence is long, copy a short unique contiguous phrase from it; the importer restores the entire cited sentence. Include every sentence describing an applicant action. Leave any missing field empty. "
                         "source_excerpt must be one contiguous verbatim passage spanning the whole incident, including its full context, "
                         "all cited actions and outcomes. Keep separate incidents in separate drafts. Return JSON with key drafts containing "
                         "at most 12 examples."
@@ -391,7 +435,7 @@ def _fallback_star_import(text: str) -> list[EvidenceImportDraft]:
         situation = field("situation")
         task = field("task", "responsibility")
         actions = fields.get("action", []) + fields.get("actions", [])
-        outcome = field("result", "outcome")
+        outcome = _known_outcome(field("result", "outcome"))
         reflection = field("reflection", "learning")
         if not situation or not actions:
             continue

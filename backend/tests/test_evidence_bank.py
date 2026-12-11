@@ -469,3 +469,67 @@ I would establish the named liaison earlier next time.
     assert "checking the available information" in draft["task"]
     assert "contacted the relevant colleagues" in draft["actions"][0]
     assert "resolved safely" in draft["outcome"]
+
+
+def test_live_import_replay_recovers_four_complete_actions_through_save(monkeypatch):
+    from pathlib import Path
+
+    capture = json.loads((Path(__file__).parent / "fixtures/pilot_import_route_replay.json").read_text())
+    source = capture["source_paragraphs"]
+    route_drafts = capture["returned_drafts"]
+    assert all(draft["actions"] == [] for draft in route_drafts)
+    # The capture starts after normalization. Replay that known lossy shape
+    # at the provider boundary, without claiming it was the provider's JSON.
+    message = SimpleNamespace(content=json.dumps({"drafts": route_drafts}))
+    monkeypatch.setattr("openai.OpenAI", lambda **_: SimpleNamespace(chat=SimpleNamespace(
+        completions=SimpleNamespace(create=lambda **_: SimpleNamespace(choices=[SimpleNamespace(message=message)]))
+    )))
+    monkeypatch.setattr(evidence_bank.settings, "ISOLATED_STAGING", False)
+    monkeypatch.setattr(evidence_bank.settings, "OPENAI_API_KEY", "synthetic")
+    database = FakeClient()
+    monkeypatch.setattr(evidence_bank, "get_supabase_client", lambda: database)
+    headers = {"Authorization": "Bearer valid_token"}
+    response = client.post("/evidence/import", headers=headers,
+                           files={"file": ("statement.docx", synthetic_document("docx", source))})
+    assert response.status_code == 200
+    drafts = response.json()["drafts"]
+    expected = [paragraph.split(". ")[index] + "." for paragraph, index in zip(source, [2, 2, 2, 1])]
+    assert [draft["source_excerpt"] for draft in drafts] == source
+    assert [draft["actions"] for draft in drafts] == [[sentence] for sentence in expected]
+    assert drafts[1]["authority_context"] == "The training lead authorised access."
+    assert drafts[2]["outcome"] == "The team maintained the usual opening hours."
+    assert drafts[3]["outcome"] == ""
+    for draft in drafts:
+        assert client.post("/evidence", headers=headers, json={**draft, "source": "statement_import"}).status_code == 201
+    stored = client.get("/evidence", headers=headers).json()
+    assert {row["title"]: row["actions"] for row in stored} == {row["title"]: row["actions"] for row in drafts}
+
+
+def test_missing_actions_recovery_respects_incident_and_speaker():
+    incident = 'The manager described her own work: "I checked the order. I reviewed the contract."'
+    other = "I checked the register and explained the discrepancy."
+    draft = evidence_bank._normalise_import_draft(
+        {"source_excerpt": incident, "situation": incident}, 0, incident + "\n" + other,
+    )
+    assert draft.actions == []
+
+
+@pytest.mark.parametrize("provider_actions", [
+    "I audited the register.",
+    ["I audited the register.", "invented achievement"],
+])
+def test_import_recovers_partial_actions_in_original_order(provider_actions):
+    source = "I checked the entries. I audited the register. The manager approved the change."
+    draft = evidence_bank._normalise_import_draft({
+        "source_excerpt": source, "actions": provider_actions, "outcome": "manager approved",
+    }, 0, source)
+    assert draft.actions == ["I checked the entries.", "I audited the register."]
+    assert draft.outcome == "The manager approved the change."
+
+
+def test_structured_import_keeps_observed_result_if_later_outcome_is_unknown():
+    draft, = evidence_bank._fallback_star_import(
+        "Situation: A launch was delayed.\nAction: I revised the checklist.\n"
+        "Result: The team used the checklist. I have no evidence about the following launch."
+    )
+    assert draft.outcome == "The team used the checklist."

@@ -503,3 +503,39 @@ def test_semantic_metadata_does_not_cover_uncited_substance_in_prose(monkeypatch
     assert data["provider"] == "openai-grounded-v1"
     assert [row["status"] for row in data["coverage"]] == ["covered", "not-used"]
     assert "delivery drivers" not in data["draft"]
+
+
+def test_pilot_statement_replay_keeps_grounded_short_prose_and_requests_supported_depth(monkeypatch):
+    import json
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    import openai
+    from lib import application_ai
+
+    case = json.loads((Path(__file__).parent / "fixtures/pilot_statement_replay.json").read_text())
+    cards = {row["id"]: ApplicationEvidence(**row) for row in case["evidence_cards"]}
+    requirements = [ApplicationRequirement(text=text, match_strength="strong", evidence_ids=[card_id])
+                    for text, card_id in zip(case["criteria"], cards)]
+    requirements.append(ApplicationRequirement(text=case["criteria"][-1], match_strength="missing", evidence_ids=[]))
+    baseline = case["draft"].split("\n\n")
+
+    def replay(**request):
+        payload = json.loads(request["input"])
+        assert payload["target_word_range"] == {"minimum": 300, "maximum": 500}
+        assert "target role" in payload["style"] and "causal effects" in payload["style"]
+        assert payload["requirements"][-1]["may_draft"] is False
+        paragraphs = [
+            {"text": text, "evidence_ids": [card["id"]], "requirement_indices": [index],
+             "supporting_fact_ids": [fact["fact_id"] for fact in card["facts"]]}
+            for index, (text, card) in enumerate(zip(baseline, payload["evidence_cards"]))
+        ]
+        return SimpleNamespace(status="completed", output_text=json.dumps({"paragraphs": paragraphs}))
+
+    monkeypatch.setattr(application_ai.settings, "OPENAI_API_KEY", "synthetic")
+    monkeypatch.setattr(openai, "OpenAI", lambda **_: SimpleNamespace(responses=SimpleNamespace(create=replay)))
+    paragraphs, reason = application_ai.semantic_application_draft(
+        requirements, cards, "Casework Officer", "Example Department", case["format"], case["word_limit"],
+    )
+    assert paragraphs, reason
+    assert [p["text"] for p in paragraphs] == baseline
