@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     PROVIDER_API_KEY: str | None = None
     SCRAPE_PROVIDER: str = "off"
     FEATURE_SCRAPE_INTERNAL: bool = False
+    JOBSLEUTH_HIMALAYAS_STAGING_ENABLED: bool = False
+    HIMALAYAS_PUBLIC_LISTINGS_ENABLED: bool = False
     HEADLESS: bool = True
     PROXY_URL: str | None = None
 

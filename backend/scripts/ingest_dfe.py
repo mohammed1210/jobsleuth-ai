@@ -2,8 +2,8 @@
 
 Dry run (default):
     cd backend && python -m scripts.ingest_dfe
-Write mode must be explicitly unlocked after reviewed schema migration:
-    cd backend && python -m scripts.ingest_dfe --apply
+Only upsert-only pilot writes can be unlocked after release approval:
+    cd backend && python -m scripts.ingest_dfe --pilot --apply
 """
 from __future__ import annotations
 
@@ -21,6 +21,8 @@ def main():
     parser.add_argument("--pilot", action="store_true",
                         help="Use only page one; upserts only, never deactivate missing jobs")
     args = parser.parse_args()
+    if args.apply and not args.pilot:
+        parser.error("Full-feed writes are disabled until the publisher provides a stable snapshot")
     try:
         with httpx.Client(follow_redirects=False, trust_env=False,
                           headers={"User-Agent": "JobSleuth-LicensedFeedVerifier/1.0"}) as client:

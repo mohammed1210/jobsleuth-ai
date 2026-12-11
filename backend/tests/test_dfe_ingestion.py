@@ -152,6 +152,24 @@ def test_duplicate_pages_fail_closed():
             fetch_all(client, NOW)
 
 
+
+def test_duplicate_full_scan_fails_even_if_distinct_count_matches_metadata():
+    pages = [[item("first"), item("shared")], [item("shared"), item("third")]]
+    with client_with_pages(pages, override_meta={"totalPages": 2, "count": 3}) as client:
+        with pytest.raises(FeedError, match="Duplicate DfE posting ID"):
+            fetch_all(client, NOW)
+
+
+def test_feed_redirect_is_blocked_when_the_caller_enables_redirects():
+    def respond(request):
+        assert request.url.host == HOST
+        return httpx.Response(302, headers={"Location": "https://example.com"})
+
+    with httpx.Client(transport=httpx.MockTransport(respond), follow_redirects=True) as client:
+        with pytest.raises(httpx.HTTPStatusError, match="302"):
+            fetch_pilot(client, NOW)
+
+
 def test_changed_source_meta_or_malformed_row_fails_closed():
     with client_with_pages([[item()]], override_meta={"totalPages": 1000, "count": 1}) as client:
         with pytest.raises(FeedError):
@@ -235,7 +253,7 @@ def test_pilot_persistence_never_deactivates_missing_jobs():
             )
 
     rows = [record(item("pilot-1"), NOW)]
-    result = persist(Storage(), rows, NOW, deactivate_missing=False)
+    result = persist(Storage(), rows)
     assert result == {"upserted": 1, "deactivated": 0}
 
 
@@ -253,8 +271,25 @@ def test_pilot_apply_is_upsert_only_even_with_page_overlap():
         write.return_value = {"upserted": 1, "deactivated": 0}
         result = run(client=client, apply=True, storage=storage, now=NOW, pilot=True)
         write.assert_called_once()
-        assert write.call_args.kwargs["deactivate_missing"] is False
+        assert write.call_args.args[0] is storage
     assert result["scope"] == "first_page_only"
     assert result["source_total"] == 2 and result["records"] == 1
     assert result["missing_job_expiry"] is False
     assert result["deactivated"] == 0
+
+
+def test_full_feed_write_stops_before_fetch_even_when_pilot_is_enabled():
+    flags = {
+        "JOBSLEUTH_INGEST_ENABLED": "true",
+        "JOBSLEUTH_DFE_INGEST_ENABLED": "true",
+        "JOBSLEUTH_DFE_OGL_TERMS_ACK": "true",
+        "JOBSLEUTH_DFE_PILOT_ENABLED": "true",
+    }
+
+    def unexpected(request):
+        raise AssertionError("Full mode must refuse writes before contacting the source")
+
+    with httpx.Client(transport=httpx.MockTransport(unexpected)) as client, \
+         patch.dict("os.environ", flags, clear=True):
+        with pytest.raises(FeedError, match="stable snapshot"):
+            run(client=client, apply=True, storage=object(), now=NOW)
