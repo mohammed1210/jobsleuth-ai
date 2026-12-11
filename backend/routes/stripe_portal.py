@@ -19,14 +19,16 @@ async def create_portal_session(authorization: str | None = Header(None)) -> dic
         raise HTTPException(status_code=401, detail="A verified account is required") from exc
     result = get_supabase_client().table("subscriptions").select("stripe_customer_id").eq("user_id", user["id"]).execute()
     rows = result.data or []
+    if len(rows) > 1:
+        raise HTTPException(status_code=503, detail="Billing account requires reconciliation")
     if not rows or not rows[0].get("stripe_customer_id"):
         raise HTTPException(status_code=404, detail="No billing account found")
-    stripe.api_key = settings.STRIPE_SECRET_KEY
     try:
-        session = stripe.billing_portal.Session.create(
-            customer=rows[0]["stripe_customer_id"],
-            return_url=f"{settings.FRONTEND_URL.rstrip('/')}/account",
-        )
+        client = stripe.StripeClient(settings.STRIPE_SECRET_KEY)
+        session = client.v1.billing_portal.sessions.create({
+            "customer": rows[0]["stripe_customer_id"],
+            "return_url": f"{settings.FRONTEND_URL.rstrip('/')}/account",
+        })
     except stripe.StripeError as exc:
         raise HTTPException(status_code=502, detail="Billing portal is temporarily unavailable") from exc
     return {"url": session.url}
