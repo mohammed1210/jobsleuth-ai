@@ -8,12 +8,17 @@ a public-read RLS policy in the isolated Supabase project.
 from __future__ import annotations
 
 import re
+from datetime import datetime
+from decimal import Decimal
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import BaseModel
 
-from lib.supabase import get_supabase_anon_client
+from lib.settings import settings
+from lib.supabase import get_supabase_anon_client, get_supabase_client
+from lib.himalayas_ingestion import SOURCE_NAME, JOB_PATH
+from lib.vacancy_feed_http import validate_https_url
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
@@ -123,6 +128,48 @@ async def list_jobs(
         raise
     except Exception as exc:
         raise HTTPException(status_code=503, detail="Job data unavailable") from exc
+
+
+class RemoteSalary(BaseModel):
+    minimum: Decimal | None = None
+    maximum: Decimal | None = None
+    currency: str
+    period: str
+
+
+class RemoteJob(BaseModel):
+    title: str
+    company: str
+    source: str = SOURCE_NAME
+    source_url: str
+    application_url: str
+    countries: list[str]
+    timezone_offsets: list[float]
+    salary: RemoteSalary | None
+    expires_at: datetime
+
+
+@router.get("/himalayas", response_model=list[RemoteJob])
+def list_himalayas(response: Response) -> list[RemoteJob]:
+    if not settings.HIMALAYAS_PUBLIC_LISTINGS_ENABLED:
+        raise HTTPException(status_code=404, detail="Job source unavailable")
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        rows = (
+            get_supabase_client().table("himalayas_public_listings")
+            .select("title,company,source_url,application_url,countries,timezone_offsets,salary,expires_at")
+            .order("publisher_updated_at", desc=True).order("source_url").limit(50).execute().data
+        )
+        jobs = []
+        for row in rows:
+            link = validate_https_url(row["source_url"])
+            validate_https_url(row["application_url"])
+            if link.netloc != "himalayas.app" or not JOB_PATH.fullmatch(link.path) or link.query or link.fragment:
+                raise ValueError("Invalid source link")
+            jobs.append(RemoteJob(**row, source=SOURCE_NAME))
+        return jobs
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Remote job data unavailable") from exc
 
 
 @router.get("/{job_id}", response_model=JobResponse)

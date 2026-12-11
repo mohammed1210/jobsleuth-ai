@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { FormEvent, useEffect, useState } from 'react';
 import HeaderClient from '@/components/HeaderClient';
 import JobCard from '@/components/JobCard';
@@ -109,6 +110,11 @@ export default function JobsPage() {
           <p className="text-xl text-gray-600">
             Search the vacancies currently available in JobSleuth.
           </p>
+          {process.env.NEXT_PUBLIC_HIMALAYAS_LISTINGS_ENABLED === 'true' && (
+            <Link className="mt-3 inline-block text-brand-700 underline" href="/jobs/remote" prefetch={false}>
+              Browse remote jobs
+            </Link>
+          )}
         </div>
 
         <form onSubmit={handleSearch} className="card p-6 mb-8">
