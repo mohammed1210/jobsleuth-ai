@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from lib.application_ai import semantic_application_draft
 from lib.application_draft import coverage, deterministic_draft
+from lib.application_plan import plan_application
 from lib.application_readiness import missing_direct_school_experience
 from lib.vacancy_extraction import is_non_requirement_text
 from routes.saved_jobs import verify_supabase_user
@@ -24,11 +25,22 @@ _META_COMMENTARY_RE = re.compile(
 )
 
 
+class ApplicationFactReference(BaseModel):
+    field: str
+    text: str
+
+
+class ApplicationEvidenceLink(BaseModel):
+    evidence_id: str
+    facts: list[ApplicationFactReference] = Field(default_factory=list)
+
+
 class ApplicationRequirement(BaseModel):
     text: str
     category: Literal["essential", "desirable", "trainable"] = "essential"
     match_strength: Literal["strong", "partial", "weak", "missing", "trainable"] = "missing"
     evidence_ids: list[str] = Field(default_factory=list)
+    evidence_facts: list[ApplicationEvidenceLink] = Field(default_factory=list)
 
 
 class ApplicationEvidence(BaseModel):
@@ -124,9 +136,11 @@ def _semantic_quality_gate(paragraphs: list[dict[str, Any]], requirements: list[
     strong = {index for index, requirement in enumerate(requirements)
               if requirement.category == "essential" and requirement.match_strength == "strong"
               and any(eid in cards_by_id for eid in requirement.evidence_ids)}
-    covered = {index for paragraph in paragraphs if not _framing_only(paragraph["text"])
-               for index in paragraph["requirement_indices"]}
-    if len(strong) >= 2 and len(strong & covered) * 2 < len(strong):
+    covered = {
+        index for index, item in enumerate(coverage(requirements, paragraphs, exact_prose=False))
+        if item["status"] == "covered"
+    }
+    if strong and len(strong & covered) * 2 < len(strong):
         return "semantic_insufficient_strong_coverage"
     return None
 
@@ -172,13 +186,26 @@ async def build_application(
             ],
         }
 
+    cover_letter_intro = ""
+    cover_letter_closing = ""
+    body_budget = request.word_limit
+    if request.application_type == "cover_letter":
+        organisation_phrase = f" at {organisation}" if organisation else ""
+        cover_letter_intro = f"I am applying for the {role_title} role{organisation_phrase}."
+        cover_letter_closing = "Thank you for considering my application."
+        framing_words = len(cover_letter_intro.split()) + len(cover_letter_closing.split())
+        if body_budget - framing_words >= 35:
+            body_budget -= framing_words
+    plan = plan_application(requirements, cards_by_id, body_budget)
+
     paragraphs, semantic_status = semantic_application_draft(
         requirements,
         cards_by_id,
         role_title,
         organisation,
         request.application_type,
-        request.word_limit,
+        body_budget,
+        plan=plan,
     )
     if paragraphs:
         paragraphs = _normalise_paragraphs(paragraphs, cards_by_id)
@@ -232,31 +259,24 @@ async def build_application(
                 "essential skills, then try again. You can still review the employer's advert.",
             ],
         }
-    cover_letter_intro = ""
-    cover_letter_closing = ""
-    if request.application_type == "cover_letter":
-        organisation_phrase = f" at {organisation}" if organisation else ""
-        cover_letter_intro = f"I am applying for the {role_title} role{organisation_phrase}."
-        cover_letter_closing = "Thank you for considering my application."
-
     if not paragraphs:
-        fallback_budget = request.word_limit
-        if request.application_type == "cover_letter":
-            framing_words = len(cover_letter_intro.split()) + len(cover_letter_closing.split())
-            fallback_budget = max(1, request.word_limit - framing_words)
         paragraphs = deterministic_draft(
             requirements,
             cards_by_id,
             role_title,
-            word_limit=fallback_budget,
+            word_limit=body_budget,
+            plan=plan,
         )
-        paragraphs = _normalise_paragraphs(paragraphs, cards_by_id)
+        paragraphs = [
+            paragraph for paragraph in _normalise_paragraphs(paragraphs, cards_by_id)
+            if not _framing_only(paragraph["text"])
+        ]
         provider = "deterministic-grounded-v2"
 
-    requirement_coverage = coverage(requirements, paragraphs)
+    requirement_coverage = coverage(requirements, paragraphs, exact_prose=fallback_used)
     draft = _compose_draft(paragraphs)
     if draft and fallback_used and request.application_type == "cover_letter":
-        draft = f"{cover_letter_intro}\n\n{draft}\n\n{cover_letter_closing}"
+        draft = _frame_cover_letter(draft, cover_letter_intro, cover_letter_closing, request.word_limit)
         provider = "deterministic-grounded-cover-letter-v1"
     elif draft and request.application_type == "cover_letter":
         draft = _frame_cover_letter(draft, cover_letter_intro, cover_letter_closing, request.word_limit)
@@ -264,7 +284,9 @@ async def build_application(
 
     warnings: list[str] = []
     if fallback_used and paragraphs:
-        if fallback_reason in {"semantic_no_substantive_body", "semantic_insufficient_strong_coverage"}:
+        if fallback_reason in {
+            "semantic_no_substantive_body", "semantic_insufficient_strong_coverage", "semantic_delivery_actor_upgrade",
+        }:
             warnings.append("AI drafting did not produce a sufficiently complete evidence-backed body. The excerpt below uses available recorded evidence instead; this is a drafting limitation, not necessarily an evidence shortage.")
         warnings.append(
             "This fallback assembles recorded Evidence Bank facts rather than writing a role-tailored statement. "

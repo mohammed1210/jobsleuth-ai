@@ -44,13 +44,13 @@ def fallback_score(request: AIScoreRequest) -> dict[str, Any]:
             "role_fit": role_score,
         },
         "matched_keywords": matches,
-        "summary": "Deterministic match score generated without OpenAI configured.",
+        "summary": "Deterministic match score generated.",
     }
 
 
 @router.post("/ai-score")
 async def ai_score(request: AIScoreRequest) -> dict[str, Any]:
-    if not settings.OPENAI_API_KEY:
+    if settings.ISOLATED_STAGING or not settings.OPENAI_API_KEY:
         return fallback_score(request)
 
     try:

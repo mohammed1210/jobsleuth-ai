@@ -28,5 +28,11 @@ jobs:
       - name: Frontend smoke tests
         run: npm test
 
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+
+      - name: Synthetic Apply browser tests
+        run: npm run test:e2e
+
       - name: Build
         run: npm run build

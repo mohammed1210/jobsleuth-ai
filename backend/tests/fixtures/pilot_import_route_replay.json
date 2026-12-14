@@ -1,0 +1,72 @@
+{
+  "source_paragraphs": [
+    "Two recruits were learning the booking system. I was their coach. I held regular one-to-one meetings, recognised accurate work, gave feedback on booking errors and agreed developmental tasks to build their confidence. Both recruits later made reservations independently. I learned to review each person's progress separately.",
+    "An apprentice could not access a training portal. I was responsible for mentoring them. I worked with them to create a plan, arranged shared computer time to remove a barrier, escalated the permissions issue to the training lead and checked progress each Friday. The training lead authorised access. I did not approve access myself.",
+    "A sudden closure left reception short of cover. I was responsible for coordinating the rota. I assessed resources, changed shift patterns and explained the revised arrangements to each member of staff. The team maintained the usual opening hours.",
+    "A delayed service launch prompted a review. I contributed to debriefs, recorded the lessons about incomplete handovers and used them to revise the checklist for the next launch. I have no evidence about how the next launch went."
+  ],
+  "returned_drafts": [
+    {
+      "title": "Coaching Recruits on Booking System",
+      "situation": "Two recruits were learning the booking system.",
+      "task": "I was their coach.",
+      "actions": [],
+      "outcome": "Both recruits later made reservations independently.",
+      "reflection": "I learned to review each person's progress separately.",
+      "tags": [],
+      "behaviours": [],
+      "skills": [
+        "feedback"
+      ],
+      "authority_context": null,
+      "confidence": 55,
+      "source_excerpt": "Two recruits were learning the booking system. I was their coach. I held regular one-to-one meetings, recognised accurate work, gave feedback on booking errors and agreed developmental tasks to build their confidence. Both recruits later made reservations independently. I learned to review each person's progress separately."
+    },
+    {
+      "title": "Mentoring Apprentice with Access Issues",
+      "situation": "An apprentice could not access a training portal.",
+      "task": "I was responsible for mentoring them.",
+      "actions": [],
+      "outcome": "The training lead authorised access.",
+      "reflection": "",
+      "tags": [],
+      "behaviours": [
+        "mentoring"
+      ],
+      "skills": [],
+      "authority_context": "The training lead authorised access.",
+      "confidence": 55,
+      "source_excerpt": "An apprentice could not access a training portal. I was responsible for mentoring them. I worked with them to create a plan, arranged shared computer time to remove a barrier, escalated the permissions issue to the training lead and checked progress each Friday. The training lead authorised access. I did not approve access myself."
+    },
+    {
+      "title": "Coordinating Rota During Staff Shortage",
+      "situation": "A sudden closure left reception short of cover.",
+      "task": "I was responsible for coordinating the rota.",
+      "actions": [],
+      "outcome": "The team maintained the usual opening hours.",
+      "reflection": "",
+      "tags": [],
+      "behaviours": [],
+      "skills": [],
+      "authority_context": null,
+      "confidence": 55,
+      "source_excerpt": "A sudden closure left reception short of cover. I was responsible for coordinating the rota. I assessed resources, changed shift patterns and explained the revised arrangements to each member of staff. The team maintained the usual opening hours."
+    },
+    {
+      "title": "Reviewing Service Launch Delays",
+      "situation": "A delayed service launch prompted a review.",
+      "task": "",
+      "actions": [],
+      "outcome": "I have no evidence about how the next launch went.",
+      "reflection": "",
+      "tags": [],
+      "behaviours": [],
+      "skills": [
+        "review"
+      ],
+      "authority_context": null,
+      "confidence": 55,
+      "source_excerpt": "A delayed service launch prompted a review. I contributed to debriefs, recorded the lessons about incomplete handovers and used them to revise the checklist for the next launch. I have no evidence about how the next launch went."
+    }
+  ]
+}

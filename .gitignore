@@ -63,3 +63,7 @@ out/
 page_debug.png
 *.png
 !public/**/*.png
+frontend/.test-dist/
+frontend/playwright-report/
+frontend/test-results/
+*.tsbuildinfo

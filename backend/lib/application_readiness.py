@@ -34,7 +34,7 @@ def missing_direct_school_experience(requirements: list[Any], cards_by_id: dict[
             for evidence_id in (getattr(requirement, "evidence_ids", []) or [])
         )
         if not any(
-            has_school_setting_experience(card)
+            has_school_setting_experience(card, criterion)
             for card in linked_cards
             if card is not None
         ):

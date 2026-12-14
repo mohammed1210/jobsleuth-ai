@@ -8,6 +8,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Header
 from pydantic import BaseModel, Field
 
+from lib.evidence_matching import independent_criterion_parts
 from lib.vacancy_ai import semantic_extract
 from lib.vacancy_extraction import (
     classify_future_employment_item, deterministic_extract, is_non_requirement_text,
@@ -86,6 +87,24 @@ def _dedupe_items(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return deduped
 
 
+def _compound_fragment_indices(compound: dict[str, Any], rows: list[dict[str, Any]]) -> list[int]:
+    """Identify exact components cited from the same authored essential line."""
+    if compound["category"] != "essential":
+        return []
+    parts = independent_criterion_parts(compound["text"])
+    if len(parts) < 2:
+        return []
+    part_texts = {_normalise(part) for part in parts}
+    compound_source = f" {_normalise(compound['source_text'])} "
+    indices = []
+    for index, row in enumerate(rows):
+        label = _normalise(row["text"])
+        source = f" {_normalise(row['source_text'])} "
+        if row["category"] == "essential" and label in part_texts and f" {label} " in source and source in compound_source:
+            indices.append(index)
+    return indices
+
+
 def _reconcile_items(
     semantic_items: list[dict[str, Any]] | None,
     deterministic_items: list[dict[str, Any]],
@@ -112,6 +131,15 @@ def _reconcile_items(
     supplemented = False
     for candidate in deterministic_items:
         if _is_non_requirement_heading(candidate):
+            continue
+
+        fragments = _compound_fragment_indices(candidate, merged)
+        if fragments:
+            first, *others = fragments
+            merged[first] = candidate
+            for index in reversed(others):
+                del merged[index]
+            supplemented = True
             continue
 
         exact_index = next(

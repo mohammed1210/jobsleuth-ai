@@ -50,7 +50,7 @@ class CoverLetterRequest(BaseModel):
 
 @router.post("/resume/improve")
 async def improve_resume(request: ResumeImproveRequest) -> dict[str, Any]:
-    if not settings.OPENAI_API_KEY:
+    if settings.ISOLATED_STAGING or not settings.OPENAI_API_KEY:
         return _resume_fallback()
     try:
         from openai import OpenAI
@@ -69,7 +69,7 @@ async def improve_resume(request: ResumeImproveRequest) -> dict[str, Any]:
 
 @router.post("/cover-letter")
 async def cover_letter(request: CoverLetterRequest) -> dict[str, Any]:
-    if not settings.OPENAI_API_KEY:
+    if settings.ISOLATED_STAGING or not settings.OPENAI_API_KEY:
         return _cover_letter_fallback(request)
     try:
         from openai import OpenAI
