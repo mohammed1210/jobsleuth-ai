@@ -637,6 +637,9 @@ def test_star_keeps_labelled_action_fragment_and_skips_later_sample():
     "Our procurement manager's own personal statement",
     "Our procurement manager's own statement",
     "The following is the procurement manager's account of what she did",
+    "Procurement manager's own statement",
+    "Priya Shah's supporting statement",
+    "Statement by the procurement manager",
 ])
 def test_import_never_promotes_unverified_narrator_after_section_preamble(preamble):
     situation = "A contract needed approval."

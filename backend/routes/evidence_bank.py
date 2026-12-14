@@ -211,9 +211,9 @@ _ILLUSTRATIVE_CONTEXT = re.compile(
 _UNQUOTED_REPORT = re.compile(r"\b(?:said|wrote|recalled|reported|stated|noted)[ \t]*:\s+(?![\s\"'])", re.I)
 _THIRD_PARTY_HEADING = re.compile(
     r"^\s*(?:(?:the following is|here is) )?(?:"
-    r"(?:example|account|statement|response|scenario) (?:supplied|provided|written|"
-    r"prepared|authored|submitted|given) by (?!me\b)[^.!?]+"
-    r"|(?:(?:our|the|a|my) [\w -]+['’]s|his|her|their) (?:own )?"
+    r"(?:example|account|statement|response|scenario) (?:(?:supplied|provided|written|"
+    r"prepared|authored|submitted|given) )?by (?!me\b)[^.!?]+"
+    r"|(?:[\w -]+['’]s|his|her|their) (?:own )?"
     r"(?:personal |application |supporting )?(?:statement|account|response|example)"
     r"(?: of (?:what|how) [^.!?]+)?)\s*[:.]?\s*$",
     re.I,
