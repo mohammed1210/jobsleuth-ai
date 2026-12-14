@@ -511,7 +511,7 @@ def test_missing_actions_recovery_respects_incident_and_speaker():
     draft = evidence_bank._normalise_import_draft(
         {"source_excerpt": incident, "situation": incident}, 0, incident + "\n" + other,
     )
-    assert draft.actions == []
+    assert draft is None
 
 
 @pytest.mark.parametrize("provider_actions", [
@@ -533,3 +533,62 @@ def test_structured_import_keeps_observed_result_if_later_outcome_is_unknown():
         "Result: The team used the checklist. I have no evidence about the following launch."
     )
     assert draft.outcome == "The team used the checklist."
+
+
+@pytest.mark.parametrize("shape", ["scalar", "array", "recovered"])
+@pytest.mark.parametrize(("source", "claim", "expected"), [
+    ('The manager said, "My team had a problem. I completed the approval." I logged the decision.',
+     "I completed the approval.", ["I logged the decision."]),
+    ("The supervisor wrote, 'The rota was short. I notified the staff.' I updated the register.",
+     "I notified the staff.", ["I updated the register."]),
+    ("New recruits needed support. I trained both recruits and wrote a reference guide. Both passed.",
+     "I trained both recruits", ["I trained both recruits and wrote a reference guide."]),
+    ("Support tickets had accumulated. I triaged them and liaised with the provider.",
+     "I triaged them", ["I triaged them and liaised with the provider."]),
+    ("The budget was tight. I approved the order if the quote was within budget. I filed the quote.",
+     "I approved the order", ["I filed the quote."]),
+    ("The request was pending. If authorised, I would approve it. I logged the request.",
+     "I would approve it", ["I logged the request."]),
+    ("The request was pending. I'd approve it if asked. I forwarded the request.",
+     "I'd approve it", ["I forwarded the request."]),
+    ("The rota had gaps. The supervisor arranged cover. I checked if the updates were visible.",
+     "The supervisor arranged cover.", ["I checked if the updates were visible."]),
+])
+def test_import_checks_speaker_and_modality_consistently(shape, source, claim, expected):
+    raw = {"source_excerpt": source, "situation": source.split(". ")[0],
+           "actions": {"scalar": claim, "array": [claim], "recovered": []}[shape]}
+    draft = evidence_bank._normalise_import_draft(raw, 0, source)
+    assert draft.actions == expected
+    assert draft.source_excerpt == source
+
+
+@pytest.mark.parametrize("intro", [
+    "This is a model answer for a hypothetical scenario.",
+    "Sample response:",
+    "For illustration, consider this example.",
+    "Imagine a service interruption.",
+])
+def test_import_rejects_illustrative_document_context_outside_excerpt(intro):
+    source = "I checked the figures and reported my findings."
+    raw = {"source_excerpt": source, "actions": [source]}
+    assert evidence_bank._normalise_import_draft(raw, 0, intro + "\n\n" + source) is None
+
+
+@pytest.mark.parametrize("missing", [
+    "I never found out whether either recruit passed.",
+    "We couldn't confirm the result.",
+    "The outcome was not observed.",
+    "Results had not been measured.",
+    "No follow-up was available.",
+    "Unknown.",
+    "N/A",
+])
+def test_import_leaves_missing_outcomes_blank_across_paths(missing):
+    situation = "New recruits needed support."
+    action = "I trained both recruits."
+    raw = {"source_excerpt": f"{situation} {action} {missing}", "outcome": missing}
+    draft = evidence_bank._normalise_import_draft(raw, 0, raw["source_excerpt"])
+    assert draft.outcome == ""
+    assert draft.actions == [action]
+    draft, = evidence_bank._fallback_star_import(f"Situation: {situation}\nAction: {action}\nResult: {missing}")
+    assert draft.outcome == ""
