@@ -212,10 +212,8 @@ _UNQUOTED_REPORT = re.compile(r"\b(?:said|wrote|recalled|reported|stated|noted)[
 _THIRD_PARTY_EXAMPLE = re.compile(
     r"\b(?:example|account|statement|response|scenario) (?:supplied|provided|written|"
     r"prepared|authored|submitted|given) by (?!me\b)"
-    r"|\b\w+['’]s (?:own )?(?:personal |application |supporting )?"
-    r"(?:statement|account|response|example)\b"
-    r"|\b(?:his|her|their) (?:own )?(?:personal |application |supporting )?"
-    r"(?:statement|account|response|example)\b",
+    r"|\b(?:\w+['’]s|his|her|their) (?:own )?"
+    r"(?:personal |application |supporting )(?:statement|account|response|example)\b",
     re.I,
 )
 _CONDITIONAL_EXAMPLE = re.compile(

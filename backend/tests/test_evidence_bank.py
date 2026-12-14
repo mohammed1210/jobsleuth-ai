@@ -545,6 +545,8 @@ def test_structured_import_keeps_observed_result_if_later_outcome_is_unknown():
      "I trained both recruits", ["I trained both recruits and wrote a reference guide."]),
     ("Support tickets had accumulated. I triaged them and liaised with the provider.",
      "I triaged them", ["I triaged them and liaised with the provider."]),
+    ("A payment went missing. I reconciled the customer's account and logged the correction.",
+     "I reconciled the customer's account", ["I reconciled the customer's account and logged the correction."]),
     ("The budget was tight. I approved the order if the quote was within budget. I filed the quote.",
      "I approved the order", ["I filed the quote."]),
     ("The request was pending. If authorised, I would approve it. I logged the request.",
