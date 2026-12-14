@@ -592,3 +592,36 @@ def test_import_leaves_missing_outcomes_blank_across_paths(missing):
     assert draft.actions == [action]
     draft, = evidence_bank._fallback_star_import(f"Situation: {situation}\nAction: {action}\nResult: {missing}")
     assert draft.outcome == ""
+
+
+@pytest.mark.parametrize(("prefix", "suffix"), [
+    ("The manager wrote:\n", ""),
+    ("The manager said, “\n", "”"),
+    ("The supervisor's account began, '", "'"),
+    ("I was asked what I would do in a hypothetical exercise.\n", ""),
+    ("Notes\nSample answer:\n", ""),
+])
+def test_star_import_keeps_original_reporting_and_modality_context(prefix, suffix):
+    star = "Situation: A contract needed approval.\nAction: I approved the contract.\nResult: The supplier was awarded the work."
+    assert evidence_bank._fallback_star_import(prefix + star + suffix) == []
+
+
+def test_import_rejects_hypothetical_exercise_before_the_cited_context():
+    excerpt = "I approved the contract. The supplier was awarded the work."
+    source = "I was asked what I would do in a hypothetical exercise. " + excerpt
+    assert evidence_bank._normalise_import_draft(
+        {"source_excerpt": excerpt, "actions": ["I approved the contract."],
+         "outcome": "The supplier was awarded the work."}, 0, source,
+    ) is None
+
+
+def test_star_keeps_labelled_action_fragment_and_skips_later_sample():
+    source = ("Situation: Two recruits needed support.\n"
+              "Action: Trained both recruits and wrote a guide.\n"
+              "Result: Both passed their assessment.\n\n"
+              "Sample answer:\n"
+              "Situation: A contract needed approval.\n"
+              "Action: I approved the contract.")
+    draft, = evidence_bank._fallback_star_import(source)
+    assert draft.actions == ["Trained both recruits and wrote a guide."]
+    assert draft.outcome == "Both passed their assessment."

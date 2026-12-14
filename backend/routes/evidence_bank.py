@@ -203,10 +203,12 @@ _QUOTE = re.compile(r"""["]|(?<!\w)'(?=\w)|(?<=\w|[.!?])'(?!\w)""")
 _ILLUSTRATIVE_CONTEXT = re.compile(
     r"(?:^|[.!?]\s+|\n)\s*(?:(?:this|the following) (?:is|was) (?:an? )?)?"
     r"(?:(?:model|sample|example|fictional|illustrative|hypothetical) "
-    r"(?:answer|scenario|example|statement|response|case)|(?:for illustration|imagine|suppose)\b)",
+    r"(?:answer|scenario|example|statement|response|case)|(?:for illustration|imagine|suppose)\b)"
+    r"|\b(?:hypothetical|fictional|imaginary|illustrative) (?:exercise|scenario|example|case|answer)\b"
+    r"|\b(?:what|how) (?:i|we) would (?:do|act|respond|handle)\b",
     re.I,
 )
-_UNQUOTED_REPORT = re.compile(r"\b(?:said|wrote|recalled|reported|stated|noted):\s+(?![\s\"'])", re.I)
+_UNQUOTED_REPORT = re.compile(r"\b(?:said|wrote|recalled|reported|stated|noted)[ \t]*:\s+(?![\s\"'])", re.I)
 _NONFACTUAL = re.compile(
     r"^(?:(?:if|unless|assuming|supposing|provided that|in a hypothetical)\b|"
     r"i'd\b|"
@@ -269,7 +271,9 @@ def _quote_state(text: str, active: str = "") -> str:
     return active
 
 
-def _normalise_import_draft(raw: dict[str, Any], index: int, source_text: str) -> EvidenceImportDraft | None:
+def _normalise_import_draft(
+    raw: dict[str, Any], index: int, source_text: str, *, labelled_actions: bool = False,
+) -> EvidenceImportDraft | None:
     quote = _canonical_grounding_text(str(raw.get("source_excerpt") or ""))
     if not quote:
         return None
@@ -309,6 +313,12 @@ def _normalise_import_draft(raw: dict[str, Any], index: int, source_text: str) -
     context = source[:scope[-1][1]]
     if _ILLUSTRATIVE_CONTEXT.search(context) or _UNQUOTED_REPORT.search(context):
         return None
+    # The canonical scope uses spaces. Retain headings that start on their own
+    # lines before the cited incident even when the preceding line lacks a stop.
+    for prefix in re.split(r"\n", source_text):
+        canonical_prefix = _canonical_grounding_text(prefix)
+        if canonical_prefix and canonical_prefix in context and _ILLUSTRATIVE_CONTEXT.match(prefix):
+            return None
 
     # Track dialogue from the start of the source, including quotes that
     # opened outside the provider-verified incident.
@@ -360,7 +370,9 @@ def _normalise_import_draft(raw: dict[str, Any], index: int, source_text: str) -
     actions = list(dict.fromkeys(
         sentence for start, _, sentence in scope
         if start in factual_starts and (start in cited_action_starts or start not in other_fields)
-        and _applicant_action(_canonical_grounding_text(sentence))
+        and (_applicant_action(sentence) or
+             (labelled_actions and start in cited_action_starts and
+              re.match(r"^\w+ed\b|^(?:led|ran|wrote|built|set|held|gave|made)\b", sentence, re.I)))
     ))
 
     if not any((situation, task, actions, outcome, reflection, authority_context)):
@@ -470,23 +482,33 @@ def _openai_evidence_import(text: str, filename: str) -> list[EvidenceImportDraf
 def _fallback_star_import(text: str) -> list[EvidenceImportDraft]:
     """Conservative fallback for documents that already use explicit STAR headings."""
 
-    if _ILLUSTRATIVE_CONTEXT.search(text):
-        return []
-    situation_starts = list(re.finditer(r"(?im)^\s*situation\s*:", text))
+    situation_starts = list(re.finditer(r"(?im)^[ \t]*situation[ \t]*:", text))
     if situation_starts:
         chunks = [
-            text[match.start() : (situation_starts[index + 1].start() if index + 1 < len(situation_starts) else len(text))]
+            (match.start(), text[match.start() : (
+                situation_starts[index + 1].start() if index + 1 < len(situation_starts) else len(text)
+            )])
             for index, match in enumerate(situation_starts)
         ]
     else:
-        chunks = [text]
+        chunks = [(0, text)]
 
     drafts: list[EvidenceImportDraft] = []
     headings = re.compile(
         r"(?im)^[ \t]*(situation|task|responsibility|actions?|result|outcome|reflection|learning|"
         r"authority(?: context)?|skills|behaviours|tags)[ \t]*:"
     )
-    for chunk in chunks:
+    for start, chunk in chunks:
+        # A later sample heading belongs to the next section even if it is
+        # between two Situation headings.
+        next_context = next((match for match in re.finditer(r"(?m)^.+$", chunk)
+                             if _ILLUSTRATIVE_CONTEXT.match(match[0])), None)
+        if next_context:
+            chunk = chunk[:next_context.start()]
+        prefix = text[:start]
+        if (_quote_state(_canonical_grounding_text(prefix)) or _ILLUSTRATIVE_CONTEXT.search(prefix)
+                or _UNQUOTED_REPORT.search(_canonical_grounding_text(prefix + chunk))):
+            continue
         matches = list(headings.finditer(chunk))
         fields: dict[str, list[str]] = {}
         source_fields: list[str] = []
@@ -511,7 +533,9 @@ def _fallback_star_import(text: str) -> list[EvidenceImportDraft]:
         if not raw["situation"] or not raw["actions"]:
             continue
         incident = "\n\n".join(source_fields)
-        draft = _normalise_import_draft({**raw, "source_excerpt": incident}, len(drafts), incident)
+        draft = _normalise_import_draft(
+            {**raw, "source_excerpt": incident}, len(drafts), incident, labelled_actions=True,
+        )
         if draft is None:
             continue
         draft.skills = _dedupe_text(field("skills").split(","))
