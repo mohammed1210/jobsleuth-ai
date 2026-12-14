@@ -625,3 +625,22 @@ def test_star_keeps_labelled_action_fragment_and_skips_later_sample():
     draft, = evidence_bank._fallback_star_import(source)
     assert draft.actions == ["Trained both recruits and wrote a guide."]
     assert draft.outcome == "Both passed their assessment."
+
+
+@pytest.mark.parametrize("preamble", [
+    "If I were appointed, I would approach it as follows.",
+    "Assuming the counter reopened, I would respond as follows.",
+    "Example supplied by the procurement manager",
+    "Account written by a colleague",
+    "Our procurement manager's own personal statement",
+])
+def test_import_never_promotes_unverified_narrator_after_section_preamble(preamble):
+    situation = "A contract needed approval."
+    action = "I approved the contract."
+    outcome = "The supplier was awarded the work."
+    excerpt = f"{situation} {action} {outcome}"
+    raw = {"source_excerpt": excerpt, "situation": situation, "actions": [action], "outcome": outcome}
+    assert evidence_bank._normalise_import_draft(raw, 0, f"{preamble}\n{excerpt}") is None
+    assert evidence_bank._fallback_star_import(
+        f"{preamble}\nSituation: {situation}\nAction: {action}\nResult: {outcome}"
+    ) == []

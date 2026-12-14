@@ -209,6 +209,23 @@ _ILLUSTRATIVE_CONTEXT = re.compile(
     re.I,
 )
 _UNQUOTED_REPORT = re.compile(r"\b(?:said|wrote|recalled|reported|stated|noted)[ \t]*:\s+(?![\s\"'])", re.I)
+_THIRD_PARTY_EXAMPLE = re.compile(
+    r"\b(?:example|account|statement|response|scenario) (?:supplied|provided|written|"
+    r"prepared|authored|submitted|given) by (?!me\b)"
+    r"|\b\w+['’]s (?:own )?(?:personal |application |supporting )?"
+    r"(?:statement|account|response|example)\b"
+    r"|\b(?:his|her|their) (?:own )?(?:personal |application |supporting )?"
+    r"(?:statement|account|response|example)\b",
+    re.I,
+)
+_CONDITIONAL_EXAMPLE = re.compile(
+    r"(?:^|[.!?]\s+|\n)\s*(?:if|assuming|supposing)\b[^.!?]*"
+    r"\b(?:i|we) (?:would|might|could)\b[^.!?]*"
+    r"\b(?:as follows|like this|as an example|approach (?:it|this)|"
+    r"were appointed|were hired)\b"
+    r"|\bif (?:i|we) (?:were|was) (?:appointed|hired|selected|successful)\b",
+    re.I,
+)
 _NONFACTUAL = re.compile(
     r"^(?:(?:if|unless|assuming|supposing|provided that|in a hypothetical)\b|"
     r"i'd\b|"
@@ -248,6 +265,11 @@ def _known_outcome(text: str) -> str:
 def _is_conditional(text: str) -> bool:
     return bool(_NONFACTUAL.search(text) or re.search(r"\bunless\b", text)
                 or (" if " in text and not _IF_QUESTION.search(text)))
+
+
+def _unverified_narrator(text: str) -> bool:
+    return any(pattern.search(text) for pattern in
+               (_ILLUSTRATIVE_CONTEXT, _THIRD_PARTY_EXAMPLE, _CONDITIONAL_EXAMPLE, _UNQUOTED_REPORT))
 
 
 def _applicant_action(sentence: str) -> bool:
@@ -311,7 +333,7 @@ def _normalise_import_draft(
     canonical_scope = source[scope_start:scope[-1][1]]
 
     context = source[:scope[-1][1]]
-    if _ILLUSTRATIVE_CONTEXT.search(context) or _UNQUOTED_REPORT.search(context):
+    if _unverified_narrator(context):
         return None
     # The canonical scope uses spaces. Retain headings that start on their own
     # lines before the cited incident even when the preceding line lacks a stop.
@@ -502,11 +524,11 @@ def _fallback_star_import(text: str) -> list[EvidenceImportDraft]:
         # A later sample heading belongs to the next section even if it is
         # between two Situation headings.
         next_context = next((match for match in re.finditer(r"(?m)^.+$", chunk)
-                             if _ILLUSTRATIVE_CONTEXT.match(match[0])), None)
+                             if not headings.match(match[0]) and _unverified_narrator(match[0])), None)
         if next_context:
             chunk = chunk[:next_context.start()]
         prefix = text[:start]
-        if (_quote_state(_canonical_grounding_text(prefix)) or _ILLUSTRATIVE_CONTEXT.search(prefix)
+        if (_quote_state(_canonical_grounding_text(prefix)) or _unverified_narrator(prefix)
                 or _UNQUOTED_REPORT.search(_canonical_grounding_text(prefix + chunk))):
             continue
         matches = list(headings.finditer(chunk))
