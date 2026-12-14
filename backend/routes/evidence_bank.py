@@ -209,11 +209,13 @@ _ILLUSTRATIVE_CONTEXT = re.compile(
     re.I,
 )
 _UNQUOTED_REPORT = re.compile(r"\b(?:said|wrote|recalled|reported|stated|noted)[ \t]*:\s+(?![\s\"'])", re.I)
-_THIRD_PARTY_EXAMPLE = re.compile(
-    r"\b(?:example|account|statement|response|scenario) (?:supplied|provided|written|"
-    r"prepared|authored|submitted|given) by (?!me\b)"
-    r"|\b(?:\w+['’]s|his|her|their) (?:own )?"
-    r"(?:personal |application |supporting )(?:statement|account|response|example)\b",
+_THIRD_PARTY_HEADING = re.compile(
+    r"^\s*(?:(?:the following is|here is) )?(?:"
+    r"(?:example|account|statement|response|scenario) (?:supplied|provided|written|"
+    r"prepared|authored|submitted|given) by (?!me\b)[^.!?]+"
+    r"|(?:(?:our|the|a|my) [\w -]+['’]s|his|her|their) (?:own )?"
+    r"(?:personal |application |supporting )?(?:statement|account|response|example)"
+    r"(?: of (?:what|how) [^.!?]+)?)\s*[:.]?\s*$",
     re.I,
 )
 _CONDITIONAL_EXAMPLE = re.compile(
@@ -267,7 +269,7 @@ def _is_conditional(text: str) -> bool:
 
 def _unverified_narrator(text: str) -> bool:
     return any(pattern.search(text) for pattern in
-               (_ILLUSTRATIVE_CONTEXT, _THIRD_PARTY_EXAMPLE, _CONDITIONAL_EXAMPLE, _UNQUOTED_REPORT))
+               (_ILLUSTRATIVE_CONTEXT, _CONDITIONAL_EXAMPLE, _UNQUOTED_REPORT))
 
 
 def _applicant_action(sentence: str) -> bool:
@@ -337,7 +339,9 @@ def _normalise_import_draft(
     # lines before the cited incident even when the preceding line lacks a stop.
     for prefix in re.split(r"\n", source_text):
         canonical_prefix = _canonical_grounding_text(prefix)
-        if canonical_prefix and canonical_prefix in context and _ILLUSTRATIVE_CONTEXT.match(prefix):
+        if canonical_prefix and canonical_prefix in context and (
+            _ILLUSTRATIVE_CONTEXT.match(prefix) or _THIRD_PARTY_HEADING.match(prefix)
+        ):
             return None
 
     # Track dialogue from the start of the source, including quotes that
@@ -522,11 +526,14 @@ def _fallback_star_import(text: str) -> list[EvidenceImportDraft]:
         # A later sample heading belongs to the next section even if it is
         # between two Situation headings.
         next_context = next((match for match in re.finditer(r"(?m)^.+$", chunk)
-                             if not headings.match(match[0]) and _unverified_narrator(match[0])), None)
+                             if not headings.match(match[0]) and (
+                                 _unverified_narrator(match[0]) or _THIRD_PARTY_HEADING.match(match[0])
+                             )), None)
         if next_context:
             chunk = chunk[:next_context.start()]
         prefix = text[:start]
         if (_quote_state(_canonical_grounding_text(prefix)) or _unverified_narrator(prefix)
+                or any(_THIRD_PARTY_HEADING.match(line) for line in prefix.splitlines())
                 or _UNQUOTED_REPORT.search(_canonical_grounding_text(prefix + chunk))):
             continue
         matches = list(headings.finditer(chunk))

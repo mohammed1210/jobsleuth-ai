@@ -635,6 +635,8 @@ def test_star_keeps_labelled_action_fragment_and_skips_later_sample():
     "Example supplied by the procurement manager",
     "Account written by a colleague",
     "Our procurement manager's own personal statement",
+    "Our procurement manager's own statement",
+    "The following is the procurement manager's account of what she did",
 ])
 def test_import_never_promotes_unverified_narrator_after_section_preamble(preamble):
     situation = "A contract needed approval."
@@ -646,3 +648,12 @@ def test_import_never_promotes_unverified_narrator_after_section_preamble(preamb
     assert evidence_bank._fallback_star_import(
         f"{preamble}\nSituation: {situation}\nAction: {action}\nResult: {outcome}"
     ) == []
+
+
+def test_star_does_not_confuse_an_action_object_with_a_narrator_heading():
+    source = ("Situation: I coached an applicant.\n"
+              "Action: I reviewed her supporting statement and gave feedback.\n"
+              "Result: She revised the statement.")
+    draft, = evidence_bank._fallback_star_import(source)
+    assert draft.actions == ["I reviewed her supporting statement and gave feedback."]
+    assert draft.outcome == "She revised the statement."
