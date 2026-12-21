@@ -1,0 +1,3 @@
+-r requirements.txt
+# The worker explicitly disables request retries on this client.
+postgrest==2.34.1
