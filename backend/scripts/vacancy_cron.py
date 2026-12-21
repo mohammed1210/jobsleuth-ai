@@ -6,6 +6,7 @@ from email.utils import parsedate_to_datetime
 import json
 import os
 from pathlib import Path
+import re
 import signal
 import time
 
@@ -154,27 +155,72 @@ def refresh_himalayas(db, http, save, state):
     state["paused"] = False
 
 
+PING_PATTERN = re.compile(
+    r"https://hc-ping[.]com/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/?"
+)
+
+
+def monitoring_url():
+    value = os.environ.get("HEALTHCHECKS_PING_URL", "")
+    require(PING_PATTERN.fullmatch(value), "Healthchecks UUID URL missing or invalid")
+    return value.rstrip("/")
+
+
+def ping(url, event):
+    suffix = {"start": "/start", "fail": "/fail", "success": ""}[event]
+    try:
+        with httpx.Client(timeout=5, follow_redirects=False) as client:
+            response = client.get(url + suffix)
+            response.raise_for_status()
+            require(response.text.strip() == "OK", "Healthchecks did not acknowledge ping")
+    except httpx.HTTPError:
+        # HTTPX errors can include the full secret URL.
+        raise ValueError("Healthchecks HTTPS ping failed") from None
+    emit(step="healthchecks", event=event, delivered=True)
+
+
+def journal_directory():
+    directory = Path(os.environ["RAILWAY_VOLUME_MOUNT_PATH"])
+    require(directory.is_absolute() and directory.is_mount(), "Durable state volume is missing")
+    return directory
+
+
+def sync_json(path, state):
+    pending = path.with_suffix(".tmp")
+    with pending.open("w") as file:
+        json.dump(state, file)
+        file.flush()
+        os.fsync(file.fileno())
+    pending.replace(path)
+    descriptor = os.open(path.parent, os.O_RDONLY)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
+def probe(source, mode):
+    # A probe has no database client and never calls either provider.
+    path = journal_directory() / f"{source}-monitoring-probe.json"
+    marker = {"source": source, "probe": "vacancy-journal-v1"}
+    if mode == "probe-write":
+        sync_json(path, marker)
+        ping(monitoring_url(), "success")
+    else:
+        require(json.loads(path.read_text()) == marker, "Probe journal did not survive restart")
+        ping(monitoring_url(), "fail")
+    emit(step=mode, source=source, journal_verified=True)
+
+
 def run(source):
     require(os.environ.get("SUPABASE_URL", "").rstrip("/") == TARGET, "Unexpected database target")
     key = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
     require(bool(key), "Missing database binding")
-    # The mounted Railway volume persists across cron instances.
-    directory = Path(os.environ["RAILWAY_VOLUME_MOUNT_PATH"])
-    require(directory.is_absolute() and directory.is_mount(), "Durable state volume is missing")
+    directory = journal_directory()
     state_file = directory / f"{source}.json"
 
     def save(state):
-        pending = state_file.with_suffix(".tmp")
-        with pending.open("w") as file:
-            json.dump(state, file)
-            file.flush()
-            os.fsync(file.fileno())
-        pending.replace(state_file)
-        descriptor = os.open(directory, os.O_RDONLY)
-        try:
-            os.fsync(descriptor)
-        finally:
-            os.close(descriptor)
+        sync_json(state_file, state)
 
     with (directory / f"{source}.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -207,10 +253,24 @@ def run(source):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("source", choices=("dfe", "himalayas"))
+    parser.add_argument("--mode", choices=("run", "probe-write", "probe-fail"), default="run")
     args = parser.parse_args()
     signal.alarm(300)
     try:
-        run(args.source)
+        if args.mode != "run":
+            probe(args.source, args.mode)
+            return
+        url = monitoring_url()
+        ping(url, "start")
+        try:
+            run(args.source)
+        except Exception:
+            try:
+                ping(url, "fail")
+            except ValueError:
+                emit(step="healthchecks", event="fail", delivered=False)
+            raise
+        ping(url, "success")
     except Exception as exc:
         emit(step="failed", source=args.source, reason=str(exc) if type(exc) is ValueError else type(exc).__name__)
         raise SystemExit(1) from None
