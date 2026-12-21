@@ -523,7 +523,8 @@ def test_pilot_statement_replay_keeps_grounded_short_prose_and_requests_supporte
     def replay(**request):
         payload = json.loads(request["input"])
         assert payload["target_word_range"] == {"minimum": 300, "maximum": 500}
-        assert "target role" in payload["style"] and "causal effects" in payload["style"]
+        assert "plan the whole argument for suitability" in request["instructions"]
+        assert "paragraph text alone" in request["instructions"]
         assert payload["requirements"][-1]["may_draft"] is False
         paragraphs = [
             {"text": text, "evidence_ids": [card["id"]], "requirement_indices": [index],

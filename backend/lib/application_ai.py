@@ -182,6 +182,7 @@ def semantic_application_draft(
                     ref for ref in selection if fact_lookup[ref]["field"] in ACTION_FIELDS
                 }
     target_min, target_max = _word_target(word_limit)
+    statement_guidance = "Start with the actions and their recorded outcomes. "
     if application_type == "cover_letter":
         style_instruction = (
             "Write the body of a concise professional UK cover letter in first person. "
@@ -204,13 +205,19 @@ def semantic_application_draft(
         # thin evidence. Keep the existing maximum and validator word limit.
         target_min = max(1, word_limit * 3 // 5)
         target_max = word_limit
-        style_instruction += (
-            " Organise the statement around the work the target role requires. Vary paragraph openings. "
-            "Connect related examples by the skill they demonstrate, keeping incidents and citations distinct. "
-            "Develop the strongest examples first: explain the problem the recorded steps addressed, "
-            "how the approach worked and why that evidence matters for this role. "
-            "Use the remaining examples concisely. Do not infer motives, causal effects or unrecorded results. "
-            "Read the paragraphs together before returning them and remove repetitive evidence-card summaries."
+        statement_guidance = (
+            "For this longer statement, plan the whole argument for suitability before drafting. "
+            "Identify two or three themes from the supported essentials and lead with the strongest evidence. "
+            "Open the first evidence-bearing paragraph with a role-specific point about what the applicant can bring. "
+            "Develop the strongest examples through the problem, the sequence of personal actions and the recorded outcome. "
+            "Explain how the recorded steps address the problem and how the approach transfers to a duty established by the supplied requirements. "
+            "If no duty is stated, connect the example to a supported criterion and the role title without inventing duties. "
+            "Group related examples in one paragraph where the evidence plan allows. Keep each incident's actors, circumstances and outcome distinct, "
+            "and cite each incident and the criteria it supports. Where the plan requires separate examples, use a transition between paragraphs. "
+            "Close the last evidence-bearing paragraph by connecting a demonstrated capability to the work of the role. "
+            "Before returning the JSON, check the length of the paragraph text alone. If it falls below the target and the source has unused detail, "
+            "develop those examples in place and connect them. Check that every supported essential still has evidence. "
+            "Stop when additional wording would repeat an existing point or invent a motive, causal effect, outcome or experience. "
         )
 
     try:
@@ -233,7 +240,8 @@ def semantic_application_draft(
                 "Spend the word budget on concrete actions, decision rationale, trade-offs, stakeholder handling, outcomes and reflection that are directly supported by cited facts. "
                 "When a criterion has planned_fact_ids, use those criterion-specific facts in its prose. "
                 "When separate_evidence_examples is true, write one paragraph per source card for that criterion. Keep each example's context, personal actions and outcome together. Do not blend incidents. "
-                "Start with the actions and their recorded outcomes. A source_word_budget describes planned evidence length, not a quota. "
+                f"{statement_guidance}"
+                "A source_word_budget describes planned evidence length, not a quota. "
                 "Prioritise supported essential criteria before desirable criteria. Plan coverage across all supported essentials before writing; use partial evidence only for the specific supported aspect. "
                 "Do not waste words restating vacancy criteria. Keep evidence titles, fact IDs, source labels, audit notes and parenthetical citations out of text; supply them only through structured metadata. "
                 "Do not repeat limitations of the Evidence Bank inside the applicant-facing prose. Translate demonstrated skills into the target role without asserting unverified experience or motivation. "
