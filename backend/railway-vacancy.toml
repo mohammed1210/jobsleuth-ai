@@ -1,0 +1,6 @@
+[build]
+builder = "RAILPACK"
+buildCommand = "python -m pip install -r requirements-vacancy-cron.txt"
+
+[deploy]
+restartPolicyType = "NEVER"
