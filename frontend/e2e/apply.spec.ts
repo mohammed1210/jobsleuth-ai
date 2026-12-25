@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 
 const authKey = 'sb-127-auth-token';
 const advert = 'Records Assistant at Example Services\n\nEssential requirements\nExperience maintaining administrative records.';
+const supportingAdvert = advert + '\n\nHow to apply\nSubmit a supporting statement of up to 120 words.';
 const requirement = 'Experience maintaining administrative records.';
 const action = 'I updated staffing records in a shared spreadsheet.';
 const draft = 'I maintained staffing records in a shared spreadsheet so that colleagues could plan their shifts.';
@@ -118,6 +119,9 @@ test('read advert, analyse, draft and retain edits across refresh failures and a
         });
       }
       case '/application-builder': {
+        const payload = route.request().postDataJSON();
+        expect(payload.application_type).toBe('statement_of_suitability');
+        expect(payload.word_limit).toBe(120);
         drafts++;
         const pending = holdDraft;
         if (pending) {
@@ -128,7 +132,7 @@ test('read advert, analyse, draft and retain edits across refresh failures and a
           ok: true, can_generate: !draftDown,
           provider: draftDown ? 'synthetic-failure' : 'deterministic-grounded-v2',
           application_type: 'statement_of_suitability',
-          word_limit: 500, word_count: draftDown ? 0 : 17,
+          word_limit: 120, word_count: draftDown ? 0 : 17,
           draft: draftDown ? '' : pending ? 'Obsolete generation response' : draft,
           paragraphs: [],
           coverage: [{
@@ -147,11 +151,17 @@ test('read advert, analyse, draft and retain edits across refresh failures and a
 
   await page.goto('/apply/vacancy');
   await expect(page.getByText('1 Evidence Bank card loaded.')).toBeVisible();
-  await page.getByRole('textbox', { name: 'Vacancy advert' }).fill(advert);
+  await page.getByRole('textbox', { name: 'Vacancy advert' }).fill(supportingAdvert);
   await page.getByRole('button', { name: /Read (updated|this) advert/ }).click();
   await page.getByRole('button', { name: /Show my match/ }).click();
   await expect(page.getByText(/Last analysis used 1 card/)).toBeVisible();
   await page.getByRole('button', { name: /Continue to my application/ }).click();
+  await page.getByText('Draft settings', { exact: false }).first().click();
+  const cap = page.getByRole('textbox', { name: 'Word limit' });
+  await expect(cap).toHaveValue('120');
+  await cap.fill('999');
+  await cap.press('Tab');
+  await expect(cap).toHaveValue('120');
   const build = page.getByRole('button', { name: /^Build .*draft$/ });
   await build.click();
   const editor = page.getByRole('textbox', { name: 'Application draft' });
@@ -292,9 +302,11 @@ test('complete multipart applications and recover drafts only in their original 
     actions: ['I prioritised urgent casework and checked the bundle before the handover.'],
     outcome: 'The checked bundle was submitted before the deadline.' };
   const multipartAdvert = [
-    advert, '', 'Application process', 'Submit a personal statement and a cover letter.',
+    advert, '', 'Application process', 'Submit a supporting statement of up to 250 words and a cover letter.',
+    'Submit a cover letter (maximum 180 words).',
     'Behaviour: Making Effective Decisions (maximum 250 words)',
     'Behaviour: Delivering at Pace (maximum 200 words)',
+    'Behaviour: Managing a Quality Service (maximum 80 words)',
   ].join('\n');
   const letter = [
     'I am applying for the Records Assistant role at Example Services.',
@@ -347,6 +359,8 @@ test('complete multipart applications and recover drafts only in their original 
           expect(body.word_limit).toBe(selected.id === 'decisions' ? 250 : 200);
           expect(body.requirements[0].text).toBe(`Civil Service behaviour: ${selected.behaviours[0]}`);
         }
+        if (body.application_type === 'statement_of_suitability') expect(body.word_limit).toBe(250);
+        if (body.application_type === 'cover_letter') expect(body.word_limit).toBe(180);
         const prose = pending ? 'Late cover letter'
           : body.application_type === 'cover_letter' ? letter
           : selected.id === 'synthetic-record' ? draft : `${selected.actions[0]} ${selected.outcome}`;
@@ -403,6 +417,10 @@ test('complete multipart applications and recover drafts only in their original 
     await part.selectOption(key);
     await expect(editor).toHaveValue(`${original}\nEdited ${key}.`);
   }
+  expect(draftCalls).toBe(5);
+  await part.selectOption('behaviour-managing-a-quality-service');
+  await expect(page.getByText(/The employer allows 80 words for this document/)).toBeVisible();
+  await expect(build).toBeDisabled();
   expect(draftCalls).toBe(5);
 
   // Keep the same document types and evidence while replacing the advert.

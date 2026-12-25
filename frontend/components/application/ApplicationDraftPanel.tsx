@@ -70,7 +70,9 @@ export default function ApplicationDraftPanel({ session, analysis, evidence, vac
   const saved = drafts[partKey];
   const draft = saved?.text ?? '';
   const result = saved?.audit;
-  const displayWordLimit = result?.word_limit;
+  const employerWordLimit = selectedPart?.wordLimit ?? null;
+  const belowMinimumBudget = employerWordLimit !== null && employerWordLimit < 100;
+  const displayWordLimit = result && Math.min(result.word_limit, employerWordLimit ?? 5000);
   const evidenceChanged = useMemo(() => {
     const byId = new Map(evidence.map((card) => [card.id, card]));
     return result?.paragraphs.some((paragraph) => paragraph.supporting_facts.some((fact) => {
@@ -93,7 +95,7 @@ export default function ApplicationDraftPanel({ session, analysis, evidence, vac
     const first = instructions.applicationParts[0];
     setSelectedPartId(first?.id ?? '');
     setApplicationType(first?.kind === 'criteria' ? 'criteria_response' : first?.kind === 'cover_letter' ? 'cover_letter' : 'statement_of_suitability');
-    setWordLimitInput(String(first?.wordLimit ?? instructions.wordLimit ?? 500));
+    setWordLimitInput(String(first?.wordLimit ?? 500));
     setWordLimitEdited(false);
     setDraftAnyway(false);
     setBuilding(false);
@@ -109,7 +111,7 @@ export default function ApplicationDraftPanel({ session, analysis, evidence, vac
           ? 'cover_letter'
           : 'statement_of_suitability',
     );
-    setWordLimitInput(String(selectedPart.wordLimit ?? (selectedPart.kind === 'behaviour' ? 250 : instructions.wordLimit ?? 500)));
+    setWordLimitInput(String(selectedPart.wordLimit ?? (selectedPart.kind === 'behaviour' ? 250 : 500)));
     setWordLimitEdited(false);
     setDraftAnyway(false);
     setBuilding(false);
@@ -118,13 +120,14 @@ export default function ApplicationDraftPanel({ session, analysis, evidence, vac
     setPilotFeedback({ ...EMPTY_PILOT_FEEDBACK });
     setFeedbackSaved(false);
     setSavingFeedback(false);
-  }, [selectedPart, instructions.wordLimit, draftContext]);
+  }, [selectedPart, draftContext]);
 
   const wordLimit = useMemo(() => {
     const parsed = Number(wordLimitInput);
-    if (!Number.isFinite(parsed)) return 500;
-    return Math.min(5000, Math.max(100, Math.round(parsed)));
-  }, [wordLimitInput]);
+    const maximum = employerWordLimit ?? 5000;
+    if (!wordLimitInput || !Number.isFinite(parsed)) return Math.min(500, maximum);
+    return Math.min(maximum, Math.max(100, Math.round(parsed)));
+  }, [employerWordLimit, wordLimitInput]);
 
   const activeRequirements = useMemo<RequirementAnalysis[]>(() => {
     if (selectedPart?.kind !== 'behaviour' || !selectedPart.behaviourName) {
@@ -195,7 +198,7 @@ export default function ApplicationDraftPanel({ session, analysis, evidence, vac
   }, [activeRequirements]);
 
   const build = async () => {
-    if (analysisStale || building) return;
+    if (analysisStale || building || belowMinimumBudget) return;
     if (unmetEligibility.length) {
       setMessage('A mandatory eligibility requirement is marked not met. Review your answers and re-analyse before building this vacancy application.');
       return;
@@ -366,9 +369,9 @@ export default function ApplicationDraftPanel({ session, analysis, evidence, vac
             : 'The imported advert does not clearly specify a required written application format. The statement option is a JobSleuth drafting suggestion, not an employer instruction.'}
         </p>
         <p className="mt-1">
-          {instructions.wordLimitConfirmed
-            ? 'A word allowance was detected in the vacancy text; check it applies to the document you are preparing.'
-            : 'No employer word limit was identified. The 500-word allowance is only JobSleuth’s editable working default.'}
+          {employerWordLimit !== null
+            ? 'A word allowance was detected for this document. Check it against the original advert.'
+            : 'No employer word limit was identified for this document. The allowance is a JobSleuth working default.'}
         </p>
         <p className="mt-1">Before submitting, check the original advert for the required form, documents, selection criteria, closing date and any separate person specification.</p>
         {originalAdvertUrl && /^https?:\/\//i.test(originalAdvertUrl) && (
@@ -409,11 +412,16 @@ export default function ApplicationDraftPanel({ session, analysis, evidence, vac
         </div>
       </details>
 
+      {belowMinimumBudget && (
+        <p role="status" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+          The employer allows {employerWordLimit} words for this document. JobSleuth drafts require at least 100 words. Write this document directly in the employer’s form.
+        </p>
+      )}
       <div className="mt-5 flex flex-wrap items-center gap-3">
-        <button type="button" onClick={build} disabled={building || analysisStale || unmetEligibility.length > 0 || (readiness.needsStrengthening && !draftAnyway)} className="btn-primary disabled:cursor-not-allowed disabled:opacity-50">
+        <button type="button" onClick={build} disabled={building || analysisStale || belowMinimumBudget || unmetEligibility.length > 0 || (readiness.needsStrengthening && !draftAnyway)} className="btn-primary disabled:cursor-not-allowed disabled:opacity-50">
           {building ? 'Building evidence-backed draft…' : `Build ${selectedPart?.label ?? 'application'} draft`}
         </button>
-        <span className="text-xs text-gray-500">{wordLimit} words · {wordLimitEdited ? 'your chosen working limit (check employer cap)' : instructions.wordLimitConfirmed ? 'advert text (verify)' : 'JobSleuth working default'}</span>
+        <span className="text-xs text-gray-500">{wordLimit} words · {wordLimitEdited ? 'your chosen working limit' : employerWordLimit !== null ? 'advert text (verify)' : 'JobSleuth working default'}{wordLimitEdited && employerWordLimit !== null ? ' (advert maximum ' + employerWordLimit + ')' : ''}</span>
       </div>
 
       {message && <div className="mt-4 rounded-xl border bg-white px-4 py-3 text-sm text-gray-700">{message}</div>}

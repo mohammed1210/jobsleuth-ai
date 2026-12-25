@@ -40,7 +40,7 @@ export default function HeaderClient() {
 
   return (
     <header className="sticky top-0 z-50 glass border-b border-white/20 shadow-sm">
-      <nav className="max-w-7xl mx-auto flex items-center justify-between px-6 py-4">
+      <nav aria-label="Main navigation" className="max-w-7xl mx-auto flex items-center justify-between gap-2 px-3 py-4 sm:px-6">
         <div className="flex items-center space-x-8">
           <Link href="/" className="flex items-center space-x-2 group">
             <div className="w-8 h-8 rounded-lg bg-gradient-ai flex items-center justify-center shadow-glow transition-transform group-hover:scale-110">
@@ -55,7 +55,31 @@ export default function HeaderClient() {
             ))}
           </div>
         </div>
-        <div className="flex items-center space-x-4">
+        <div className="flex shrink-0 items-center gap-2 sm:gap-4">
+          <details
+            className="relative lg:hidden"
+            onKeyDown={(event) => {
+              if (event.key !== 'Escape' || !event.currentTarget.open) return;
+              event.currentTarget.open = false;
+              event.currentTarget.querySelector('summary')?.focus();
+            }}
+          >
+            <summary className="flex min-h-11 cursor-pointer list-none items-center rounded-lg px-2 font-medium text-gray-700 hover:text-brand-600">
+              Menu
+            </summary>
+            <div className="absolute right-0 top-full mt-2 w-44 rounded-xl border bg-white p-1 shadow-lg">
+              {navItems.map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={(event) => event.currentTarget.closest('details')?.removeAttribute('open')}
+                  className="flex min-h-11 items-center rounded-lg px-3 font-medium text-gray-700 hover:bg-gray-50 hover:text-brand-600"
+                >
+                  {item.label}
+                </Link>
+              ))}
+            </div>
+          </details>
           {signedIn ? (
             <button onClick={handleSignOut} className="text-gray-600 hover:text-gray-900 font-medium transition-colors">Sign out</button>
           ) : (

@@ -152,3 +152,110 @@ Submit application`);
   assert.equal(optional.applicationFormatConfirmed, true);
   assert.ok(!optional.requiredDocuments.includes('Personal Statement'));
 });
+
+for (const [role, limit] of [['Dispatch Records Assistant', 120], ['Primary Teacher', 250]] as const) {
+  test('confirms the supporting statement format and its employer maximum for ' + role, () => {
+    const result = detectApplicationInstructions(role + '\nHow to apply\nSubmit a supporting statement of up to ' + limit + ' words.');
+    assert.equal(result.applicationType, 'statement_of_suitability');
+    assert.equal(result.applicationTypeLabel, 'Supporting statement');
+    assert.equal(result.applicationFormatConfirmed, true);
+    assert.equal(result.wordLimitConfirmed, true);
+    assert.equal(result.wordLimit, limit);
+    assert.equal(result.applicationParts[0].wordLimit, limit);
+    assert.ok(result.requiredDocuments.includes('Supporting Statement'));
+  });
+}
+
+test('incidental and explicitly negated supporting statements keep an unconfirmed default', () => {
+  for (const text of [
+    'You will help clients write a supporting statement of up to 250 words.',
+    'Our supporting statement of up to 250 words explains the policy.',
+    'Do not submit a supporting statement of up to 250 words. Please send a CV only.',
+    'You may submit a supporting statement of up to 250 words if you wish.',
+  ]) {
+    const result = detectApplicationInstructions(text);
+    assert.equal(result.applicationFormatConfirmed, false, text);
+    assert.equal(result.wordLimit, null, text);
+    assert.ok(!result.requiredDocuments.includes('Supporting Statement'), text);
+  }
+});
+
+test('separates statement, cover letter and behaviour word limits', () => {
+  const result = detectApplicationInstructions(
+    'Submit a supporting statement of up to 120 words and a cover letter (maximum 250 words).\n'
+    + 'Behaviour: Making Effective Decisions (maximum 300 words)',
+  );
+  assert.deepEqual(result.applicationParts.map((part) => [part.kind, part.wordLimit]), [
+    ['statement', 120], ['cover_letter', 250], ['behaviour', 300],
+  ]);
+});
+
+test('keeps defaults for unspecified or conflicting statement limits', () => {
+  for (const text of [
+    'Submit a supporting statement.\nBehaviour: Making Effective Decisions (maximum 250 words)',
+    'Submit a supporting statement of up to 120 words. Submit a supporting statement of up to 250 words.',
+    'Submit a supporting statement and a cover letter.\nMaximum 250 words.',
+    'Submit a supporting statement of up to 120 words. Maximum 250 words.',
+    'Submit a supporting statement. An example supporting statement of up to 250 words is available on our website.',
+    'Do not submit a supporting statement of up to 250 words. Submit a supporting statement for a revised vacancy.',
+    'Submit a supporting statement.\nBehaviours\nDelivering at Pace\nWord limit: 250',
+    'Submit a supporting statement.\nCV\nWord limit: 250',
+    'Submit a supporting statement and a CV.\nWord limit: 250',
+  ]) {
+    const result = detectApplicationInstructions(text);
+    assert.equal(result.applicationFormatConfirmed, true, text);
+    assert.equal(result.wordLimitConfirmed, false, text);
+    assert.equal(result.applicationParts[0].wordLimit, null, text);
+  }
+});
+
+test('an unstarred supporting statement field is optional', () => {
+  const result = detectApplicationInstructions(
+    'Primary Teacher\n* indicates a required field\nCV*\nSupporting Statement\nSubmit application',
+  );
+  assert.equal(result.applicationFormatConfirmed, true);
+  assert.equal(result.applicationTypeLabel, 'Supporting statement (optional)');
+  assert.ok(!result.requiredDocuments.includes('Supporting Statement'));
+});
+
+test('a prohibited supporting statement does not override a requested statement of suitability', () => {
+  const result = detectApplicationInstructions(
+    'Do not submit a supporting statement of up to 120 words. Submit a statement of suitability of up to 250 words.',
+  );
+  assert.equal(result.applicationTypeLabel, 'Statement of suitability');
+  assert.equal(result.wordLimit, 250);
+  assert.deepEqual(result.requiredDocuments, ['Statement of Suitability']);
+});
+
+test('coordinated document requests and a trailing maximum keep the supporting statement cap', () => {
+  for (const advert of [
+    'Submit your CV, and a supporting statement of up to 250 words.',
+    'Submit a supporting statement (250 words maximum).',
+    'Submit a supporting statement of up to 250 words and a CV.\nWord limit: 500',
+    'Submit a supporting statement.\nWord limit: 250 words',
+  ]) {
+    const result = detectApplicationInstructions(advert);
+    assert.equal(result.applicationFormatConfirmed, true, advert);
+    assert.equal(result.wordLimit, 250, advert);
+  }
+});
+
+test('recognises a comma-separated word maximum', () => {
+  const result = detectApplicationInstructions('Submit a supporting statement of up to 1,000 words.');
+  assert.equal(result.wordLimit, 1000);
+});
+
+test('a capped cover letter before the statement and a separate CV limit stay separate', () => {
+  const result = detectApplicationInstructions(
+    'Submit a cover letter (maximum 180 words) and a supporting statement of up to 120 words.\nCV\nWord limit: 250',
+  );
+  assert.deepEqual(result.applicationParts.map((part) => [part.kind, part.wordLimit]), [
+    ['statement', 120], ['cover_letter', 180],
+  ]);
+});
+
+test('keeps an explicit employer cap below the builder minimum visible', () => {
+  const result = detectApplicationInstructions('Submit a supporting statement of up to 80 words.');
+  assert.equal(result.wordLimit, 80);
+  assert.equal(result.wordLimitConfirmed, true);
+});

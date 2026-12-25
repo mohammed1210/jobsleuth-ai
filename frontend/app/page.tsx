@@ -19,10 +19,10 @@ export default function HomePage() {
   };
 
   const sampleQueries = [
-    { query: 'Software Engineer', location: 'San Francisco', icon: '💻' },
+    { query: 'Software Engineer', location: 'London', icon: '💻' },
     { query: 'Product Manager', location: 'Remote', icon: '📊' },
-    { query: 'Data Scientist', location: 'New York', icon: '📈' },
-    { query: 'UI/UX Designer', location: 'Austin', icon: '🎨' },
+    { query: 'Data Scientist', location: 'Manchester', icon: '📈' },
+    { query: 'UI/UX Designer', location: 'Bristol', icon: '🎨' },
   ];
 
   return (
@@ -33,7 +33,7 @@ export default function HomePage() {
         {/* Hero Section */}
         <section className="relative overflow-hidden py-20 lg:py-32">
           {/* Animated Background */}
-          <div className="absolute inset-0 bg-gradient-to-br from-brand-50 via-purple-50 to-pink-50">
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-br from-brand-50 via-purple-50 to-pink-50">
             <div className="absolute inset-0 bg-gradient-ai-soft opacity-50"></div>
           </div>
           
@@ -110,7 +110,7 @@ export default function HomePage() {
               <div className="flex flex-col sm:flex-row gap-4 justify-center">
                 <Link
                   href="/jobs"
-                  className="inline-flex items-center justify-center px-8 py-4 bg-gradient-ai text-white rounded-xl font-semibold shadow-ai hover:shadow-ai-hover transition-all duration-200 hover:-translate-y-0.5 text-lg"
+                  className="inline-flex scroll-mt-24 items-center justify-center px-8 py-4 bg-gradient-ai text-white rounded-xl font-semibold shadow-ai hover:shadow-ai-hover transition-all duration-200 hover:-translate-y-0.5 text-lg"
                 >
                   <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
@@ -119,7 +119,7 @@ export default function HomePage() {
                 </Link>
                 <Link
                   href="/pricing"
-                  className="inline-flex items-center justify-center px-8 py-4 bg-white hover:bg-gray-50 text-brand-600 border-2 border-brand-600 rounded-xl font-semibold transition-all duration-200 hover:-translate-y-0.5 text-lg"
+                  className="inline-flex scroll-mt-24 items-center justify-center px-8 py-4 bg-white hover:bg-gray-50 text-brand-600 border-2 border-brand-600 rounded-xl font-semibold transition-all duration-200 hover:-translate-y-0.5 text-lg"
                 >
                   <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
@@ -131,8 +131,8 @@ export default function HomePage() {
           </div>
 
           {/* Decorative Elements */}
-          <div className="absolute top-20 left-10 w-72 h-72 bg-purple-300 rounded-full mix-blend-multiply filter blur-3xl opacity-20 animate-pulse-slow"></div>
-          <div className="absolute bottom-20 right-10 w-72 h-72 bg-brand-300 rounded-full mix-blend-multiply filter blur-3xl opacity-20 animate-pulse-slow animation-delay-2000"></div>
+          <div aria-hidden="true" className="pointer-events-none absolute top-20 left-10 w-72 h-72 bg-purple-300 rounded-full mix-blend-multiply filter blur-3xl opacity-20 animate-pulse-slow"></div>
+          <div aria-hidden="true" className="pointer-events-none absolute bottom-20 right-10 w-72 h-72 bg-brand-300 rounded-full mix-blend-multiply filter blur-3xl opacity-20 animate-pulse-slow animation-delay-2000"></div>
         </section>
 
         {/* Features Section */}
