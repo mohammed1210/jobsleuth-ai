@@ -16,17 +16,29 @@ import {
 type Props = {
   session: Session;
   existingRecords: EvidenceCard[];
-  onReview: (draft: EvidenceImportSuggestion) => void;
+  busySaving: boolean;
+  loadingRecords: boolean;
+  reviewing: EvidenceImportSuggestion | null;
+  saveError: string | null;
+  onReview: (draft: EvidenceImportSuggestion, onSaved: () => void) => void;
   onQuickSave: (draft: EvidenceImportSuggestion) => Promise<boolean>;
 };
 
-export default function EvidenceImportPanel({ session, existingRecords, onReview, onQuickSave }: Props) {
+export default function EvidenceImportPanel({ session, existingRecords, busySaving, loadingRecords, reviewing, saveError, onReview, onQuickSave }: Props) {
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const statusRef = useRef<HTMLParagraphElement>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [suggestions, setSuggestions] = useState<EvidenceImportSuggestion[]>([]);
   const [busy, setBusy] = useState(false);
   const [savingKey, setSavingKey] = useState<string | null>(null);
+  const [failedKey, setFailedKey] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+
+  const markSaved = (draft: EvidenceImportSuggestion) => {
+    setSuggestions((current) => current.filter((item) => item !== draft));
+    setMessage('Evidence saved. You can keep reviewing the remaining suggestions.');
+    requestAnimationFrame(() => statusRef.current?.focus());
+  };
 
   const runImport = async () => {
     if (!files.length) return;
@@ -35,7 +47,7 @@ export default function EvidenceImportPanel({ session, existingRecords, onReview
     const next: EvidenceImportSuggestion[] = [];
     const failures: string[] = [];
 
-    for (const file of files.slice(0, 10)) {
+    for (const [fileIndex, file] of files.slice(0, 10).entries()) {
       try {
         const result = await importEvidenceDocument(session, file);
         next.push(
@@ -43,6 +55,7 @@ export default function EvidenceImportPanel({ session, existingRecords, onReview
             ...draft,
             source_filename: result.source_filename,
             source_index: sourceIndex,
+            file_index: fileIndex,
           })),
         );
       } catch (error) {
@@ -93,35 +106,36 @@ export default function EvidenceImportPanel({ session, existingRecords, onReview
             const selected = Array.from(event.target.files ?? []).slice(0, 10);
             setFiles(selected);
             setSuggestions([]);
+            setFailedKey(null);
             setMessage(null);
           }}
         />
-        <button type="button" className="btn-secondary" onClick={() => inputRef.current?.click()}>
+        <button type="button" className="btn-secondary" disabled={busy || busySaving || Boolean(reviewing)} onClick={() => inputRef.current?.click()}>
           Choose past applications
         </button>
         {files.length > 0 && (
           <>
             <span className="text-sm text-gray-600">{files.length} file{files.length === 1 ? '' : 's'} selected</span>
-            <button type="button" className="btn-primary" onClick={runImport} disabled={busy}>
+            <button type="button" className="btn-primary" onClick={runImport} disabled={busy || busySaving || loadingRecords || Boolean(reviewing)}>
               {busy ? 'Extracting examples…' : 'Find my examples'}
             </button>
           </>
         )}
       </div>
 
-      {message && <p className="mt-3 text-sm text-gray-700">{message}</p>}
+      <p ref={statusRef} role="status" tabIndex={-1} className={message ? 'mt-3 text-sm text-gray-700' : 'sr-only'}>{message}</p>
 
       {suggestions.length > 0 && (
         <div className="mt-5 grid gap-3 md:grid-cols-2">
           {suggestions.map((draft) => {
-            const key = `${draft.source_filename}-${draft.source_index}`;
+            const key = `${draft.file_index}-${draft.source_index}`;
             const canQuickSave = canQuickSaveImportedEvidence(draft);
             return (
               <article key={key} className="rounded-xl border bg-white p-4">
                 <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">{draft.source_filename}</p>
                 <h3 className="mt-1 font-semibold text-gray-900">{draft.title}</h3>
                 <p className="mt-2 line-clamp-3 text-sm text-gray-600">
-                  {draft.actions[0] || draft.situation || draft.task || draft.outcome}
+                  {draft.actions.join(' ') || draft.situation || draft.task || draft.outcome}
                 </p>
                 {draft.source_excerpt && (
                   <details className="mt-3 rounded-lg bg-gray-50 px-3 py-2 text-sm text-gray-600">
@@ -139,24 +153,38 @@ export default function EvidenceImportPanel({ session, existingRecords, onReview
                     <button
                       type="button"
                       className="btn-primary px-3 py-2 text-sm"
-                      disabled={savingKey === key}
+                      disabled={busySaving || Boolean(savingKey) || Boolean(reviewing)}
                       onClick={async () => {
                         setSavingKey(key);
-                        const saved = await onQuickSave(draft);
-                        setSavingKey(null);
-                        if (saved) {
-                          setSuggestions((current) => current.filter((item) => `${item.source_filename}-${item.source_index}` !== key));
-                          setMessage('Evidence saved. You can keep reviewing the remaining suggestions.');
+                        setFailedKey(null);
+                        try {
+                          if (await onQuickSave(draft)) markSaved(draft);
+                          else setFailedKey(key);
+                        } finally {
+                          setSavingKey(null);
                         }
                       }}
                     >
                       {savingKey === key ? 'Saving…' : 'Looks right — save'}
                     </button>
                   )}
-                  <button type="button" className="btn-secondary px-3 py-2 text-sm" onClick={() => onReview(draft)}>
+                  <button
+                    type="button"
+                    className="btn-secondary px-3 py-2 text-sm"
+                    disabled={busySaving || Boolean(savingKey) || (reviewing !== null && reviewing !== draft)}
+                    onClick={() => {
+                      setFailedKey(null);
+                      onReview(draft, () => markSaved(draft));
+                    }}
+                  >
                     {canQuickSave ? 'Review & edit' : 'Complete & save'}
                   </button>
                 </div>
+                {failedKey === key && (
+                  <p role="alert" className="mt-2 text-sm text-red-700">
+                    {saveError || 'Could not save this example.'} Review the details and retry. If your session expired, sign in again.
+                  </p>
+                )}
                 {!canQuickSave && (
                   <p className="mt-2 text-xs text-gray-500">A little more detail is needed before this becomes useful verified evidence.</p>
                 )}

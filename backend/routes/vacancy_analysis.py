@@ -8,9 +8,21 @@ from typing import Any, Literal
 from fastapi import APIRouter, Header
 from pydantic import BaseModel, Field
 
-from lib.evidence_matching import (deterministic_match, has_personal_management_scope, has_school_setting_experience, rank_evidence, requires_personal_management_scope, requires_school_setting_experience)
+from lib.application_plan import criterion_witness, distributed_witness, source_facts
+from lib.evidence_matching import (
+    complete_action_support,
+    deterministic_match,
+    distributable_criterion_parts,
+    has_personal_management_scope,
+    has_school_setting_experience,
+    independent_criterion_parts,
+    rank_evidence,
+    requires_personal_management_scope,
+    requires_school_setting_experience,
+)
+from lib.evidence_language import affirmative_action_clauses
 from lib.evidence_semantic_batch import semantic_assess_batch
-from lib.transferable_capabilities import has_compound_accuracy_deadline_gap, has_telephone_requirement_gap
+from lib.transferable_capabilities import requires_personal_credential, transferable_requirement_gaps
 from routes.candidate_profile import CandidateProfileData
 from routes.saved_jobs import verify_supabase_user
 
@@ -57,8 +69,14 @@ def _status_for_strength(strength: str, category: str) -> str:
     return "gap"
 
 
-def _evidence_payload(card: Evidence, assessment: dict[str, Any]) -> dict[str, Any]:
+def _evidence_payload(requirement: str, card: Evidence, assessment: dict[str, Any]) -> dict[str, Any]:
     signals = assessment.get("signals", {})
+    facts = assessment.get("supporting_facts", [])
+    if not facts and assessment["strength"] in {"strong", "partial"}:
+        facts = [
+            {"field": fact.field, "text": fact.text}
+            for fact in criterion_witness(requirement, source_facts(card))
+        ]
     return {
         "id": card.id,
         "title": card.title,
@@ -67,7 +85,7 @@ def _evidence_payload(card: Evidence, assessment: dict[str, Any]) -> dict[str, A
         "confidence": assessment["confidence"],
         "why": assessment["why"],
         "gaps": assessment.get("gaps", []),
-        "supporting_facts": assessment.get("supporting_facts", []),
+        "supporting_facts": facts,
         "signals": signals,
         "matched_terms": signals.get("matched_terms", []),
     }
@@ -238,7 +256,7 @@ async def vacancy_analysis(request: AnalysisRequest, authorization: str | None =
         ranked = rank_evidence(requirement.text, request.evidence_cards)
         ranked_by_index[index] = ranked
         top_strength = ranked[0][1]["strength"] if ranked else "missing"
-        if top_strength != "strong" and ranked:
+        if top_strength != "strong" and ranked and not requires_personal_credential(requirement.text):
             ambiguous_entries.append((index, requirement.text, _semantic_candidates(ranked)))
 
     semantic_by_index = semantic_assess_batch(ambiguous_entries) or {}
@@ -312,7 +330,7 @@ async def vacancy_analysis(request: AnalysisRequest, authorization: str | None =
             continue
 
         ranked = ranked_by_index.get(index, [])
-        semantic = semantic_by_index.get(index, {})
+        semantic = {} if requires_personal_credential(requirement.text) else semantic_by_index.get(index, {})
         merged: list[tuple[Evidence, dict[str, Any]]] = []
         for card, deterministic in ranked:
             assessment = semantic.get(str(card.id), deterministic)
@@ -334,7 +352,7 @@ async def vacancy_analysis(request: AnalysisRequest, authorization: str | None =
                 )
             if (
                 requires_school_setting_experience(requirement.text)
-                and not has_school_setting_experience(card)
+                and not has_school_setting_experience(card, requirement.text)
                 and assessment.get("strength") in {"strong", "partial"}
             ):
                 # Semantic matching must not override an explicit workplace
@@ -351,12 +369,18 @@ async def vacancy_analysis(request: AnalysisRequest, authorization: str | None =
             # Broader semantic recall must not bypass the deterministic
             # safeguards for compound skills or thin evidence.
             if str(card.id) in semantic and assessment.get("strength") == "strong":
-                grounded_gaps = []
-                if has_compound_accuracy_deadline_gap(requirement.text, card):
-                    grounded_gaps.append("This example does not demonstrate accurate work delivered to a deadline.")
-                if has_telephone_requirement_gap(requirement.text, card):
-                    grounded_gaps.append("This example does not demonstrate handling telephone enquiries.")
-                if not any(str(action).strip() for action in card.actions):
+                grounded_gaps = transferable_requirement_gaps(requirement.text, card)
+                if len(independent_criterion_parts(requirement.text)) > 1 and not complete_action_support(requirement.text, card):
+                    grounded_gaps.append("Which example demonstrates each explicitly stated part of this requirement?")
+                cited_actions = [
+                    fact["text"] for fact in assessment.get("supporting_facts", [])
+                    if fact.get("field") in {"actions", "authority_context", "task"}
+                ]
+                if cited_actions and not any(
+                    clause for action in cited_actions for clause in affirmative_action_clauses(action)
+                ):
+                    grounded_gaps.append("The cited actions disclaim the required activity.")
+                if not any(clause for action in card.actions for clause in affirmative_action_clauses(action)):
                     grounded_gaps.append("Personal actions are not recorded clearly enough.")
                 if not card.outcome.strip():
                     grounded_gaps.append("Outcome or impact is not recorded.")
@@ -370,7 +394,7 @@ async def vacancy_analysis(request: AnalysisRequest, authorization: str | None =
         merged.sort(key=lambda item: item[1]["score"], reverse=True)
 
         useful = [(card, assessment) for card, assessment in merged if assessment["strength"] != "missing"]
-        evidence = [_evidence_payload(card, assessment) for card, assessment in useful[:3]]
+        evidence = [_evidence_payload(requirement.text, card, assessment) for card, assessment in useful[:3]]
         top_assessment = merged[0][1] if merged else {
             "strength": "missing",
             "score": 0.0,
@@ -384,6 +408,29 @@ async def vacancy_analysis(request: AnalysisRequest, authorization: str | None =
         why = top_assessment["why"]
         confidence = top_assessment["confidence"]
         gaps = list(top_assessment.get("gaps", []))
+
+        if strength != "strong" and not requirement.blocker and distributable_criterion_parts(requirement.text):
+            cards = {str(card.id): (card, assessment) for card, assessment in merged if card.id}
+            witness = distributed_witness(requirement.text, {
+                evidence_id: source_facts(card) for evidence_id, (card, _) in cards.items()
+            })
+            if witness:
+                evidence = []
+                for evidence_id in dict.fromkeys(fact.evidence_id for fact in witness):
+                    card, original = cards[evidence_id]
+                    evidence.append(_evidence_payload(requirement.text, card, {
+                        **original,
+                        "strength": "partial",
+                        "why": "This example establishes part of the compound requirement.",
+                        "gaps": [],
+                        "supporting_facts": [
+                            {"field": fact.field, "text": fact.text} for fact in witness if fact.evidence_id == evidence_id
+                        ],
+                    }))
+                strength = "strong"
+                why = "Separate Evidence Cards demonstrate all stated capabilities."
+                confidence = min(item["confidence"] for item in evidence)
+                gaps = []
 
         if (
             profile_support

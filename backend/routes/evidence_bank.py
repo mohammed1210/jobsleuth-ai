@@ -196,24 +196,221 @@ def _dedupe_text(values: list[str], *, limit: int = 12) -> list[str]:
     return output
 
 
-def _normalise_import_draft(raw: dict[str, Any], index: int, source_text: str) -> EvidenceImportDraft | None:
-    actions = _dedupe_text([str(item) for item in (raw.get("actions") or []) if item], limit=8)
-    situation = re.sub(r"\s+", " ", str(raw.get("situation") or "")).strip()[:1200]
-    task = re.sub(r"\s+", " ", str(raw.get("task") or "")).strip()[:1200]
-    outcome = re.sub(r"\s+", " ", str(raw.get("outcome") or "")).strip()[:1200]
-    reflection = re.sub(r"\s+", " ", str(raw.get("reflection") or "")).strip()[:1200]
-    authority_context = re.sub(r"\s+", " ", str(raw.get("authority_context") or "")).strip()[:800] or None
-    excerpt = re.sub(r"\s+", " ", str(raw.get("source_excerpt") or "")).strip()[:2200]
-    canonical_excerpt = _canonical_grounding_text(excerpt)
-    canonical_source = _canonical_grounding_text(source_text)
-    if not canonical_excerpt or canonical_excerpt not in canonical_source:
+# Check the source wording itself, regardless of which field the provider chose.
+# These cues exclude uncertain narration without enumerating action verbs.
+_SOURCE_SENTENCE_BREAK = re.compile(r"(?<=[.!?])\s+|(?<=[.!?][\"'])\s+|\n[ \t]*\n")
+_QUOTE = re.compile(r"""["]|(?<!\w)'(?=\w)|(?<=\w|[.!?])'(?!\w)""")
+_ILLUSTRATIVE_CONTEXT = re.compile(
+    r"(?:^|[.!?]\s+|\n)\s*(?:(?:this|the following) (?:is|was) (?:an? )?)?"
+    r"(?:(?:model|sample|example|fictional|illustrative|hypothetical) "
+    r"(?:answer|scenario|example|statement|response|case)|(?:for illustration|imagine|suppose)\b)"
+    r"|\b(?:hypothetical|fictional|imaginary|illustrative) (?:exercise|scenario|example|case|answer)\b"
+    r"|\b(?:what|how) (?:i|we) would (?:do|act|respond|handle)\b",
+    re.I,
+)
+_UNQUOTED_REPORT = re.compile(r"\b(?:said|wrote|recalled|reported|stated|noted)[ \t]*:\s+(?![\s\"'])", re.I)
+_THIRD_PARTY_HEADING = re.compile(
+    r"^\s*(?:(?:the following is|here is) )?(?:"
+    r"(?:example|account|statement|response|scenario) (?:(?:supplied|provided|written|"
+    r"prepared|authored|submitted|given) )?by (?!me\b)[^.!?]+"
+    r"|(?:[\w -]+['’]s|his|her|their) (?:own )?"
+    r"(?:personal |application |supporting )?(?:statement|account|response|example)"
+    r"(?: of (?:what|how) [^.!?]+)?)\s*[:.]?\s*$",
+    re.I,
+)
+_CONDITIONAL_EXAMPLE = re.compile(
+    r"(?:^|[.!?]\s+|\n)\s*(?:if|assuming|supposing)\b[^.!?]*"
+    r"\b(?:i|we) (?:would|might|could)\b[^.!?]*"
+    r"\b(?:as follows|like this|as an example|approach (?:it|this)|"
+    r"were appointed|were hired)\b"
+    r"|\bif (?:i|we) (?:were|was) (?:appointed|hired|selected|successful)\b",
+    re.I,
+)
+_NONFACTUAL = re.compile(
+    r"^(?:(?:if|unless|assuming|supposing|provided that|in a hypothetical)\b|"
+    r"i'd\b|"
+    r"(?:i|we|they|he|she|the (?:team|manager)) (?:would|might|will|should)\b)"
+    r"|\b(?:if (?:i|we|they|he|she) (?:had|were)\b|"
+    r"(?:would|might|could) have\b|if (?:needed|required|asked|approved|authorised)\b)",
+    re.I,
+)
+_IF_QUESTION = re.compile(r"\b(?:checked|asked|verified|confirmed|tested) if\b", re.I)
+_NONACTION = re.compile(
+    r"^(?:am|is|was|were|be|being|can|could|may|must|will|would|might|should|shall|"
+    r"never|did not|do not|don't|didn't|had not|haven't|hadn't|"
+    r"have (?:no|not|to)|had (?:no|to)|hope|intend|plan to|aim to|want|"
+    r"thought|believed|felt|knew|learned|learnt|found out|understood|noticed|"
+    r"wasn't|weren't|am not)\b",
+    re.I,
+)
+_UNKNOWN_RESULT = re.compile(
+    r"^(?:n/?a|none|unknown|unconfirmed|not (?:known|recorded|observed|confirmed|available)"
+    r"|(?:the )?(?:outcome|results?|impact|follow[- ]?up) (?:"
+    r"(?:is|was|were|remains?) (?:still |currently )?(?:unknown|pending|unconfirmed|unrecorded|"
+    r"unobserved|unavailable|not (?:known|confirmed|recorded|observed|reported|measured|available))"
+    r"|(?:has|had) not been (?:confirmed|recorded|observed|reported|measured))"
+    r"|(?:i|we) (?:(?:have|had|received|saw) no (?:evidence|information|feedback|confirmation|results?|update)"
+    r"|(?:never|did not|didn't|could not|couldn't|cannot|can't) "
+    r"(?:find out|found out|know|hear|learn|see|observe|confirm|verify|record|measure|establish|receive))"
+    r"|no (?:known |observed |recorded )?(?:outcome|results?|evidence|follow[- ]?up|feedback))\b",
+    re.I,
+)
+
+
+def _known_outcome(text: str) -> str:
+    return " ".join(sentence for sentence in _SOURCE_SENTENCE_BREAK.split(text)
+                    if not _UNKNOWN_RESULT.match(_canonical_grounding_text(sentence)))
+
+
+def _is_conditional(text: str) -> bool:
+    return bool(_NONFACTUAL.search(text) or re.search(r"\bunless\b", text)
+                or (" if " in text and not _IF_QUESTION.search(text)))
+
+
+def _unverified_narrator(text: str) -> bool:
+    return any(pattern.search(text) for pattern in
+               (_ILLUSTRATIVE_CONTEXT, _CONDITIONAL_EXAMPLE, _UNQUOTED_REPORT))
+
+
+def _applicant_action(sentence: str) -> bool:
+    applicant = re.match(r"^i (.+)", sentence, re.I)
+    if not applicant:
+        return False
+    predicate = applicant[1]
+    return not (_NONACTION.match(predicate) or _UNKNOWN_RESULT.match(sentence)
+                or re.search(r"\b(?:planned|intended|hoped|wanted|offered) to\b", predicate, re.I))
+
+
+def _quote_state(text: str, active: str = "") -> str:
+    for mark in _QUOTE.finditer(text):
+        if not active:
+            # An apostrophe after a word can be possessive punctuation.
+            if mark[0] == "'" and mark.start() and text[mark.start() - 1].isalnum():
+                continue
+            active = mark[0]
+        elif mark[0] == active:
+            active = ""
+    return active
+
+
+def _normalise_import_draft(
+    raw: dict[str, Any], index: int, source_text: str, *, labelled_actions: bool = False,
+) -> EvidenceImportDraft | None:
+    quote = _canonical_grounding_text(str(raw.get("source_excerpt") or ""))
+    if not quote:
         return None
+
+    # Keep the actual source wording. Map a unique verbatim quote to whole
+    # source sentences so an extracted fragment cannot shed agency or negation.
+    sentences = _SOURCE_SENTENCE_BREAK.split(source_text.strip())
+    indexed_sentences: list[tuple[int, int, str]] = []
+    canonical_sentences: list[str] = []
+    cursor = 0
+    for sentence in sentences:
+        sentence = re.sub(r"\s+", " ", sentence).strip()
+        canonical = _canonical_grounding_text(sentence)
+        if not canonical:
+            continue
+        canonical_sentences.append(canonical)
+        end = cursor + len(canonical)
+        indexed_sentences.append((cursor, end, sentence))
+        cursor = end + 1
+    source = " ".join(canonical_sentences)
+    quote_pattern = rf"(?<!\w){re.escape(quote)}(?!\w)"
+    quotes = list(re.finditer(quote_pattern, source))
+    if len(quotes) != 1:
+        return None
+    quote_match = quotes[0]
+    scope = [
+        (start, end, sentence) for start, end, sentence in indexed_sentences
+        if start < quote_match.end() and end > quote_match.start()
+    ]
+    excerpt = " ".join(sentence for _, _, sentence in scope)
+    if len(excerpt) > 6000:
+        # An unpunctuated document can otherwise be mistaken for one incident.
+        return None
+    scope_start = scope[0][0]
+    canonical_scope = source[scope_start:scope[-1][1]]
+
+    context = source[:scope[-1][1]]
+    if _unverified_narrator(context):
+        return None
+    # The canonical scope uses spaces. Retain headings that start on their own
+    # lines before the cited incident even when the preceding line lacks a stop.
+    for prefix in re.split(r"\n", source_text):
+        canonical_prefix = _canonical_grounding_text(prefix)
+        if canonical_prefix and canonical_prefix in context and (
+            _ILLUSTRATIVE_CONTEXT.match(prefix) or _THIRD_PARTY_HEADING.match(prefix)
+        ):
+            return None
+
+    # Track dialogue from the start of the source, including quotes that
+    # opened outside the provider-verified incident.
+    quoted = ""
+    factual_starts: set[int] = set()
+    for start, _, sentence in indexed_sentences:
+        canonical = _canonical_grounding_text(sentence)
+        after = _quote_state(canonical, quoted)
+        quoted_personal_claim = re.search(r"""["']\s*(?:i|we)\s""", canonical, re.I)
+        if not quoted and not after and not quoted_personal_claim and not _is_conditional(canonical):
+            factual_starts.add(start)
+        quoted = after
+
+    def passage_starts(value: Any) -> set[int]:
+        if not isinstance(value, str):
+            return set()
+        fragment = _canonical_grounding_text(value)
+        if not fragment:
+            return set()
+        matches = list(re.finditer(rf"(?<!\w){re.escape(fragment)}(?!\w)", canonical_scope))
+        if len(matches) != 1:
+            return set()
+        match = matches[0]
+        return {
+            start for start, end, _ in scope
+            if start in factual_starts and start < scope_start + match.end() and end > scope_start + match.start()
+        }
+
+    def passage(value: Any) -> str:
+        starts = passage_starts(value)
+        return " ".join(sentence for start, _, sentence in scope if start in starts)
+
+    raw_actions = raw.get("actions")
+    # Older/unstructured completions sometimes supply one action as a scalar.
+    if isinstance(raw_actions, str):
+        raw_actions = [raw_actions]
+    cited_action_starts: set[int] = set()
+    if isinstance(raw_actions, list):
+        for value in raw_actions:
+            cited_action_starts.update(passage_starts(value))
+
+    situation = passage(raw.get("situation"))
+    task = passage(raw.get("task"))
+    outcome = _known_outcome(passage(raw.get("outcome")))
+    reflection = passage(raw.get("reflection"))
+    authority_context = passage(raw.get("authority_context")) or None
+    other_fields = set().union(*(passage_starts(raw.get(field)) for field in
+                                ("situation", "task", "outcome", "reflection", "authority_context")))
+    actions = list(dict.fromkeys(
+        sentence for start, _, sentence in scope
+        if start in factual_starts and (start in cited_action_starts or start not in other_fields)
+        and (_applicant_action(sentence) or
+             (labelled_actions and start in cited_action_starts and
+              re.match(r"^\w+ed\b|^(?:led|ran|wrote|built|set|held|gave|made)\b", sentence, re.I)))
+    ))
+
     if not any((situation, task, actions, outcome, reflection, authority_context)):
         return None
 
     title = re.sub(r"\s+", " ", str(raw.get("title") or "")).strip()[:140]
     if not title:
         title = f"Imported application example {index + 1}"
+
+    def explicit_labels(key: str) -> list[str]:
+        values = raw.get(key)
+        if not isinstance(values, list):
+            return []
+        return _dedupe_text([value for value in values if isinstance(value, str) and passage(value)])
 
     return EvidenceImportDraft(
         title=title,
@@ -222,9 +419,9 @@ def _normalise_import_draft(raw: dict[str, Any], index: int, source_text: str) -
         actions=actions,
         outcome=outcome,
         reflection=reflection,
-        tags=_dedupe_text([str(item) for item in (raw.get("tags") or []) if item], limit=12),
-        behaviours=_dedupe_text([str(item) for item in (raw.get("behaviours") or []) if item], limit=12),
-        skills=_dedupe_text([str(item) for item in (raw.get("skills") or []) if item], limit=12),
+        tags=explicit_labels("tags"),
+        behaviours=explicit_labels("behaviours"),
+        skills=explicit_labels("skills"),
         authority_context=authority_context,
         confidence=55,
         source_excerpt=excerpt,
@@ -232,7 +429,7 @@ def _normalise_import_draft(raw: dict[str, Any], index: int, source_text: str) -
 
 
 def _openai_evidence_import(text: str, filename: str) -> list[EvidenceImportDraft] | None:
-    if not settings.OPENAI_API_KEY:
+    if settings.ISOLATED_STAGING or not settings.OPENAI_API_KEY:
         return None
     source = text[:45000]
     try:
@@ -252,10 +449,14 @@ def _openai_evidence_import(text: str, filename: str) -> list[EvidenceImportDraf
                         "Use only facts explicitly stated in the supplied source. Do not invent outcomes, numbers, authority, seniority, "
                         "stakeholders, skills or reflections. Preserve first-person ownership accurately and do not upgrade language such "
                         "as 'supported', 'contributed', or 'recommended' into 'led', 'managed', 'approved', or 'decided'. "
-                        "Identify distinct real examples rather than generic claims. For each example return: title, situation, task, "
+                        "Identify distinct real examples rather than generic claims. Preserve the full situation, responsibilities, "
+                        "each distinct action including how it was done, outcomes and learning as verbatim source sentences. Do not "
+                        "reduce a series of actions to its first step or shortest summary. Copy each sentence once per field. "
+                        "For each example return: title, situation, task, "
                         "actions (array), outcome, reflection, tags (array), behaviours (array), skills (array), authority_context, "
-                        "and source_excerpt. Leave any field empty if the source does not state it. source_excerpt should be a short "
-                        "verbatim excerpt from the source that lets the user verify the extraction. Return JSON with key drafts containing "
+                        "and source_excerpt. Use only explicitly named skill, behaviour and tag labels. Leave unknown or unobserved outcomes empty. For actions return an array of verbatim quotations. If a sentence is long, copy a short unique contiguous phrase from it; the importer restores the entire cited sentence. Include every sentence describing an applicant action. Leave any missing field empty. "
+                        "source_excerpt must be one contiguous verbatim passage spanning the whole incident, including its full context, "
+                        "all cited actions and outcomes. Keep separate incidents in separate drafts. Return JSON with key drafts containing "
                         "at most 12 examples."
                     ),
                 },
@@ -305,50 +506,71 @@ def _openai_evidence_import(text: str, filename: str) -> list[EvidenceImportDraf
 def _fallback_star_import(text: str) -> list[EvidenceImportDraft]:
     """Conservative fallback for documents that already use explicit STAR headings."""
 
-    situation_starts = list(re.finditer(r"(?im)^\s*situation\s*:", text))
+    situation_starts = list(re.finditer(r"(?im)^[ \t]*situation[ \t]*:", text))
     if situation_starts:
         chunks = [
-            text[match.start() : (situation_starts[index + 1].start() if index + 1 < len(situation_starts) else len(text))]
+            (match.start(), text[match.start() : (
+                situation_starts[index + 1].start() if index + 1 < len(situation_starts) else len(text)
+            )])
             for index, match in enumerate(situation_starts)
         ]
     else:
-        chunks = [text]
+        chunks = [(0, text)]
 
     drafts: list[EvidenceImportDraft] = []
-    for chunk in chunks:
-        lowered = chunk.casefold()
-        if not ("situation:" in lowered and ("action:" in lowered or "actions:" in lowered) and ("result:" in lowered or "outcome:" in lowered)):
+    headings = re.compile(
+        r"(?im)^[ \t]*(situation|task|responsibility|actions?|result|outcome|reflection|learning|"
+        r"authority(?: context)?|skills|behaviours|tags)[ \t]*:"
+    )
+    for start, chunk in chunks:
+        # A later sample heading belongs to the next section even if it is
+        # between two Situation headings.
+        next_context = next((match for match in re.finditer(r"(?m)^.+$", chunk)
+                             if not headings.match(match[0]) and (
+                                 _unverified_narrator(match[0]) or _THIRD_PARTY_HEADING.match(match[0])
+                             )), None)
+        if next_context:
+            chunk = chunk[:next_context.start()]
+        prefix = text[:start]
+        if (_quote_state(_canonical_grounding_text(prefix)) or _unverified_narrator(prefix)
+                or any(_THIRD_PARTY_HEADING.match(line) for line in prefix.splitlines())
+                or _UNQUOTED_REPORT.search(_canonical_grounding_text(prefix + chunk))):
             continue
+        matches = list(headings.finditer(chunk))
+        fields: dict[str, list[str]] = {}
+        source_fields: list[str] = []
+        for index, match in enumerate(matches):
+            end = matches[index + 1].start() if index + 1 < len(matches) else len(chunk)
+            value = re.sub(r"\s+", " ", chunk[match.end():end]).strip()
+            if value:
+                fields.setdefault(match[1].casefold(), []).append(value)
+                source_fields.append(value)
 
         def field(*labels: str) -> str:
-            for label in labels:
-                match = re.search(
-                    rf"(?is)(?:^|\n)\s*{re.escape(label)}\s*:\s*(.+?)(?=\n\s*(?:situation|task|responsibility|action|actions|result|outcome|reflection|learning)\s*:|$)",
-                    chunk,
-                )
-                if match:
-                    return re.sub(r"\s+", " ", match.group(1)).strip()
-            return ""
+            return " ".join(value for label in labels for value in fields.get(label, []))
 
-        situation = field("situation")
-        task = field("task", "responsibility")
-        action_text = field("action", "actions")
-        outcome = field("result", "outcome")
-        reflection = field("reflection", "learning")
-        if not any((situation, task, action_text, outcome)):
+        raw = {
+            "situation": field("situation"),
+            "task": field("task", "responsibility"),
+            "actions": fields.get("action", []) + fields.get("actions", []),
+            "outcome": field("result", "outcome"),
+            "reflection": field("reflection", "learning"),
+            "authority_context": field("authority context", "authority"),
+        }
+        if not raw["situation"] or not raw["actions"]:
             continue
-        drafts.append(
-            EvidenceImportDraft(
-                title=f"Imported application example {len(drafts) + 1}",
-                situation=situation,
-                task=task,
-                actions=[action_text] if action_text else [],
-                outcome=outcome,
-                reflection=reflection,
-                confidence=50,
-                source_excerpt=re.sub(r"\s+", " ", chunk).strip()[:2200],
-            )
+        incident = "\n\n".join(source_fields)
+        draft = _normalise_import_draft(
+            {**raw, "source_excerpt": incident}, len(drafts), incident, labelled_actions=True,
         )
+        if draft is None:
+            continue
+        draft.skills = _dedupe_text(field("skills").split(","))
+        draft.behaviours = _dedupe_text(field("behaviours").split(","))
+        draft.tags = _dedupe_text(field("tags").split(","))
+        draft.confidence = 50
+        draft.source_excerpt = re.sub(r"\s+", " ", chunk).strip()[:2200]
+        drafts.append(draft)
         if len(drafts) >= 12:
             break
     return drafts
@@ -419,7 +641,7 @@ async def import_evidence_document(
 
     drafts = _openai_evidence_import(text, filename)
     provider = "openai"
-    if drafts is None:
+    if not drafts:
         drafts = _fallback_star_import(text)
         provider = "star-fallback"
 

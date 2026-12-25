@@ -691,3 +691,24 @@ def test_pure_benefit_mixed_source_remains_filtered():
         "source_text": advert, "confidence": .9, "explicit_blocker": False,
     }
     assert _validate_item(item, advert) is None
+
+
+def test_explicit_current_qts_is_a_deterministic_hard_gate():
+    from backend.tests.synthetic_application_journeys import EDUCATION, QTS
+
+    items = deterministic_extract(EDUCATION.advert)
+    criterion = next(row for row in items if row["text"] == QTS)
+    assert criterion["category"] == "eligibility" and criterion["explicit_blocker"]
+
+
+def test_compound_recovery_preserves_separately_sourced_desirable_criterion():
+    compound = "Experience inspecting pallet condition records as well as ability to brief dispatch supervisors"
+    source = "Ability to brief dispatch supervisors in a night shift is desirable."
+    semantic = [
+        {"text": "Ability to brief dispatch supervisors", "source_text": compound, "category": "essential"},
+        {"text": "Ability to brief dispatch supervisors in a night shift", "source_text": source, "category": "desirable"},
+    ]
+    deterministic = [{"text": compound, "source_text": compound, "category": "essential"}]
+    items, provider = _reconcile_items(semantic, deterministic)
+    assert provider == "hybrid-grounded-v4"
+    assert {(row["category"], row["source_text"]) for row in items} == {("essential", compound), ("desirable", source)}

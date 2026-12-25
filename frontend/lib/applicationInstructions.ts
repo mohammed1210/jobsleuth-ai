@@ -27,6 +27,33 @@ const cleanLines = (text: string) => text
   .map((line) => line.trim())
   .filter(Boolean);
 
+const statementPattern = 'personal\\s+statement|supporting\\s+statement|statement\\s+of\\s+suitability';
+const coverLetterPattern = 'cover(?:ing)?\\s+letter';
+const allDocumentNames = 'CV|curriculum\\s+vitae|' + statementPattern + '|' + coverLetterPattern;
+const countPattern = '([1-9],\\d{3}|\\d{1,4})';
+const limitPattern = '(?:(?:maximum(?:\\s+of)?|up\\s+to|no\\s+more\\s+than)\\s+' + countPattern + '\\s+words\\b'
+  + '|word\\s+limit\\s*[:\\-]?\\s*' + countPattern + '\\b(?!,\\d)(?:\\s+words\\b)?'
+  + '|' + countPattern + '\\s+words\\s+(?:maximum|max)\\b)';
+const instructionClauses = (text: string) => text.split(/(?<=[.!?;])\s+|\r?\n+/).map((clause) => clause.trim());
+const limitFromMatch = (match: RegExpMatchArray) => Number((match[1] ?? match[2] ?? match[3]).replace(',', ''));
+
+function scopedLimits(text: string, documentPattern: string, direct = false): Set<number> {
+  const source = '\\b(?:' + documentPattern + ')\\b\\s*(?:[,:(–-]\\s*)?(?:of\\s+)?' + limitPattern;
+  const pattern = new RegExp(source, 'gi');
+  const heading = new RegExp('^(?:[-•]\\s*)?' + source + '\\s*\\)?\\s*\\.?$', 'i');
+  return new Set(instructionClauses(text).flatMap((clause) => {
+    if (/^(?:[-•]\s*)?behaviours?\s*:/i.test(clause)) return [];
+    if (hasNegatedDocumentInstruction(clause, documentPattern)
+        || (!heading.test(clause) && !hasExplicitDocumentRequest(clause, documentPattern, direct))) return [];
+    return [...clause.matchAll(pattern)].map(limitFromMatch);
+  }));
+}
+
+function validUnambiguousLimit(limits: Set<number>): number | null {
+  const [value] = limits;
+  return limits.size === 1 && value >= 1 && value <= 5000 ? value : null;
+}
+
 function firstMatch(text: string, patterns: RegExp[]): string | null {
   for (const pattern of patterns) {
     const match = text.match(pattern);
@@ -50,7 +77,7 @@ function hasNegatedDocumentInstruction(text: string, documentPattern: string): b
     'i',
   );
 
-  const knownDocument = '(?:CV|curriculum\\s+vitae|personal\\s+statement|statement\\s+of\\s+suitability|cover(?:ing)?\\s+letter)';
+  const knownDocument = '(?:' + allDocumentNames + ')';
   const documentSeparator = '(?:\\s*,\\s*(?:(?:and|or)\\s+)?|\\s+(?:and|or)\\s+)';
   const documentObject = `(?:(?:an?|the|your)\\s+)?${knownDocument}`;
   const documentObjectList = `(?:either\\s+)?${documentObject}(?:${documentSeparator}${documentObject})*`;
@@ -134,11 +161,20 @@ function hasNegatedDocumentInstruction(text: string, documentPattern: string): b
   return sawNegatedMention && !sawPositiveAction;
 }
 
-function hasExplicitDocumentRequest(text: string, documentPattern: string): boolean {
+function hasExplicitDocumentRequest(text: string, documentPattern: string, direct = false): boolean {
   // A passing mention of a CV, cover letter or statement is not an instruction.
   const document = '(?:' + documentPattern + ')';
   const nearAction = new RegExp(
-    '\\b(?:submit|provide|include|attach|upload|complete|prepare|write|send|supply)\\b[^.!?\\n]{0,95}' + document,
+    (direct
+      ? '^(?:[-•]\\s*)?(?:(?:how to apply|to apply)[, :]+)?(?:please\\s+|you\\s+(?:must|should|need to|are required to)\\s+)?'
+      : '\\b')
+      + '(?:submit|provide|include|attach|upload|complete|prepare|write|send|supply)\\b'
+      + (direct
+        ? '\\s+(?:(?:an?|the|your)\\s+)?(?:(?:CV|curriculum\\s+vitae|' + coverLetterPattern + ')'
+          + '(?:\\s*\\(\\s*' + limitPattern + '\\s*\\)|\\s+(?:of\\s+)?' + limitPattern + ')?'
+          + '(?:\\s*,\\s*(?:and\\s+)?|\\s+(?:and|plus)\\s+)(?:(?:an?|the|your)\\s+)?)*'
+        : '[^.!?\\n]{0,95}')
+      + document + '\\b',
     'i',
   );
   const explicitlyRequired = new RegExp(
@@ -149,6 +185,7 @@ function hasExplicitDocumentRequest(text: string, documentPattern: string): bool
     '\\b(?:you (?:must|should|need to|are required to)|we (?:require|ask for|expect))\\s+(?:\\w+\\s+){0,8}' + document,
     'i',
   );
+  if (direct) return instructionClauses(text).some((clause) => nearAction.test(clause) || explicitlyRequired.test(clause));
   return nearAction.test(text) || explicitlyRequired.test(text) || specificallyAsked.test(text);
 }
 
@@ -203,6 +240,23 @@ export function detectApplicationInstructions(vacancyText: string): ApplicationI
   const personalStatementRequired = personalStatement && !personalStatementOptionalField
     && (hasExplicitDocumentRequest(text, 'personal\\s+statement')
       || hasRequiredAtsDocumentField(text, 'personal\\s+statement'));
+  const supportingStatements = [
+    { pattern: 'supporting\\s+statement', label: 'Supporting statement', document: 'Supporting Statement' },
+    { pattern: 'statement\\s+of\\s+suitability', label: 'Statement of suitability', document: 'Statement of Suitability' },
+  ].map((statement) => {
+    const optional = hasOptionalAtsDocumentField(text, statement.pattern);
+    const required = !optional && !hasNegatedDocumentInstruction(text, statement.pattern)
+      && (hasExplicitDocumentRequest(text, statement.pattern, true)
+        || hasRequiredAtsDocumentField(text, statement.pattern));
+    return { ...statement, optional, required };
+  }).filter((statement) => statement.required || statement.optional);
+  const supportingStatement = supportingStatements[0];
+  const statementPresent = personalStatement || Boolean(supportingStatement);
+  const statementLabel = personalStatement
+    ? personalStatementOptionalField ? 'Personal statement (optional)' : 'Personal statement'
+    : supportingStatement
+      ? supportingStatement.label + (supportingStatement.optional ? ' (optional)' : '')
+      : 'Statement of suitability';
   const criteriaResponse = /essential criteria response|criteria response/i.test(text);
   const coverLetterMentioned = /cover(?:ing)? letter/i.test(text);
   const coverLetterNegated = hasNegatedDocumentInstruction(text, 'cover(?:ing)?\\s+letter');
@@ -213,30 +267,54 @@ export function detectApplicationInstructions(vacancyText: string): ApplicationI
       || hasRequiredAtsDocumentField(text, 'cover(?:ing)?\\s+letter'));
   const applicationType: ApplicationType = criteriaResponse
     ? 'criteria_response'
-    : personalStatement
+    : statementPresent
       ? 'statement_of_suitability'
       : coverLetter
         ? 'cover_letter'
         : 'statement_of_suitability';
-  const applicationTypeLabel = personalStatement
-    ? personalStatementOptionalField ? 'Personal statement (optional)' : 'Personal statement'
-    : criteriaResponse
+  const applicationTypeLabel = criteriaResponse
       ? 'Essential criteria response'
-      : coverLetter
+      : applicationType === 'cover_letter'
         ? coverLetterOptionalField ? 'Cover letter (optional)' : 'Cover letter'
-        : 'Statement of suitability';
+        : statementLabel;
 
-  const wordLimitText = firstMatch(text, [
-    /personal statement[^\n]{0,120}?maximum\s+(\d{2,4})\s+words/i,
-    /personal statement[^\n]{0,120}?up to\s+(\d{2,4})\s+words/i,
-    /statement of suitability[^\n]{0,120}?maximum\s+(\d{2,4})\s+words/i,
-    /cover(?:ing)? letter[^\n]{0,120}?maximum\s+(\d{2,4})\s+words/i,
-    /cover(?:ing)? letter[^\n]{0,120}?up to\s+(\d{2,4})\s+words/i,
-    /maximum\s+(\d{2,4})\s+words/i,
-    /word limit\s*[:\-]?\s*(\d{2,4})/i,
+  const statementLimits = new Set<number>([
+    ...(personalStatementRequired || personalStatementOptionalField ? scopedLimits(text, 'personal\\s+statement') : []),
+    ...supportingStatements.flatMap((statement) => [...scopedLimits(text, statement.pattern, true)]),
   ]);
-  const parsedLimit = wordLimitText ? Number(wordLimitText) : null;
-  const wordLimit = parsedLimit && parsedLimit >= 100 && parsedLimit <= 5000 ? parsedLimit : null;
+  const coverLimits = coverLetterRequired || coverLetterOptionalField ? scopedLimits(text, coverLetterPattern) : new Set<number>();
+  const criteriaLimits = criteriaResponse ? scopedLimits(text, '(?:essential\\s+)?criteria\\s+response') : new Set<number>();
+  const primaryLimits = applicationType === 'cover_letter' ? coverLimits
+    : applicationType === 'criteria_response' ? criteriaLimits : statementLimits;
+  const standaloneLimit = new RegExp('^' + limitPattern + '\\.?$', 'i');
+  const standaloneLimits = new Set<number>();
+  const draftableDocuments = Number(statementPresent) + Number(coverLetter) + Number(criteriaResponse);
+  const clauses = text.split(/\r?\n/).flatMap((line, lineIndex) =>
+    instructionClauses(line).filter(Boolean).map((clause) => ({ clause, lineIndex })),
+  );
+  if (draftableDocuments === 1) {
+    const primaryPattern = applicationType === 'cover_letter' ? coverLetterPattern
+      : applicationType === 'criteria_response' ? '(?:essential\\s+)?criteria\\s+response' : statementPattern;
+    const documentInClause = new RegExp('\\b(?:' + allDocumentNames + '|(?:essential\\s+)?criteria\\s+response)\\b', 'gi');
+    const primaryDocument = new RegExp('^(?:' + primaryPattern + ')$', 'i');
+    for (let index = 1; index < clauses.length; index++) {
+      const current = clauses[index];
+      const match = current.clause.match(standaloneLimit);
+      const previous = clauses[index - 1];
+      // Only an adjacent instruction for this document can own a
+      // standalone limit. After a list, recognise only a same-line suffix
+      // for the final document when it does not already have a named cap.
+      if (!match || !hasExplicitDocumentRequest(previous.clause, primaryPattern)
+          || hasNegatedDocumentInstruction(previous.clause, primaryPattern)) continue;
+      const documents = [...previous.clause.matchAll(documentInClause)].map(([name]) => name);
+      const owner = documents.at(-1);
+      if (owner && primaryDocument.test(owner) && (documents.length === 1
+          || (current.lineIndex === previous.lineIndex && !primaryLimits.size))) {
+        standaloneLimits.add(limitFromMatch(match));
+      }
+    }
+  }
+  const wordLimit = validUnambiguousLimit(new Set([...primaryLimits, ...standaloneLimits]));
 
   const requiredDocuments: string[] = [];
   const applicationParts: ApplicationPart[] = [];
@@ -250,12 +328,12 @@ export function detectApplicationInstructions(vacancyText: string): ApplicationI
 
   // Some adverts request more than one drafted document. Keep each as its own
   // selectable component instead of only listing the second document as metadata.
-  if (personalStatement && applicationType !== 'statement_of_suitability') {
+  if (statementPresent && applicationType !== 'statement_of_suitability') {
     applicationParts.push({
       id: 'main-statement',
       kind: 'statement',
-      label: 'Personal statement',
-      wordLimit,
+      label: statementLabel,
+      wordLimit: validUnambiguousLimit(statementLimits),
     });
   }
   if (coverLetter && applicationType !== 'cover_letter') {
@@ -263,7 +341,7 @@ export function detectApplicationInstructions(vacancyText: string): ApplicationI
       id: 'cover-letter',
       kind: 'cover_letter',
       label: 'Cover letter',
-      wordLimit: null,
+      wordLimit: validUnambiguousLimit(coverLimits),
     });
   }
   const cvMentioned = /\b(?:a\s+)?CV\b/i.test(text);
@@ -272,6 +350,9 @@ export function detectApplicationInstructions(vacancyText: string): ApplicationI
     requiredDocuments.push('CV');
   }
   if (personalStatementRequired) requiredDocuments.push('Personal Statement');
+  for (const statement of supportingStatements) {
+    if (statement.required) requiredDocuments.push(statement.document);
+  }
 
   if (coverLetterRequired) requiredDocuments.push('Cover Letter');
 
@@ -279,7 +360,7 @@ export function detectApplicationInstructions(vacancyText: string): ApplicationI
   // examples in addition to the CV/personal statement. Preserve the behaviour
   // name and its own word budget so the user does not mistake it for part of the
   // main statement allowance.
-  const behaviourPattern = /Behaviour(?:s)?\s*:\s*([^\n(]+?)\s*\(\s*maximum\s+(\d{2,4})\s+words\s*\)/gi;
+  const behaviourPattern = /Behaviour(?:s)?\s*:\s*([^\n(]+?)\s*\(\s*maximum\s+([1-9]\d{0,3})\s+words\s*\)/gi;
   for (const match of text.matchAll(behaviourPattern)) {
     const behaviourName = match[1]?.trim();
     const behaviourLimit = Number(match[2]);
@@ -302,7 +383,7 @@ export function detectApplicationInstructions(vacancyText: string): ApplicationI
     wordLimit,
     requiredDocuments: [...new Set(requiredDocuments)],
     applicationFormatConfirmed: Boolean(
-      personalStatementRequired || coverLetterRequired || personalStatementOptionalField ||
+      personalStatementRequired || supportingStatement || coverLetterRequired || personalStatementOptionalField ||
       coverLetterOptionalField || (criteriaResponse && /\b(?:submit|provide|write|complete|answer)\b.{0,80}\bcriteria\b/i.test(text)),
     ),
     wordLimitConfirmed: wordLimit !== null,
