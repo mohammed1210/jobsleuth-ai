@@ -259,3 +259,31 @@ test('keeps an explicit employer cap below the builder minimum visible', () => {
   assert.equal(result.wordLimit, 80);
   assert.equal(result.wordLimitConfirmed, true);
 });
+
+
+test('a separate statement-question introduction owns its limit, not the CV recommendation', () => {
+  const result = detectApplicationInstructions(`Operational Team Leader
+Stage 3 – Curriculum Vitae (CV)
+Please complete a CV with your work history (we recommend a maximum of 500 words).
+Stage 4 – Personal Statement and Sift
+As part of the application process, you will be asked to complete a personal statement detailing the relevant skills and experience you can bring to the role.
+In no more than 1,000 words, please carefully consider the questions below.
+Describe a time when you led a team through competing priorities.
+`);
+  assert.equal(result.wordLimit, 1000);
+  assert.equal(result.wordLimitConfirmed, true);
+  assert.ok(result.requiredDocuments.includes('CV'));
+  assert.ok(result.requiredDocuments.includes('Personal Statement'));
+});
+
+test('question introduction does not bind an unrelated or competing limit', () => {
+  for (const advert of [
+    'Submit a CV. In no more than 1000 words, please carefully consider the questions below.',
+    'Do not submit a personal statement. In no more than 1000 words, please carefully consider the questions below.',
+    'Submit a personal statement and a cover letter. In no more than 1000 words, please carefully consider the questions below.',
+    'Submit a personal statement. In no more than 1000 words, please carefully consider the questions below. Submit a personal statement of up to 750 words.',
+    'Submit a personal statement. Interview preparation. In no more than 1000 words, please carefully consider the questions below.',
+  ]) {
+    assert.equal(detectApplicationInstructions(advert).wordLimit, null, advert);
+  }
+});

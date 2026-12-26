@@ -287,6 +287,12 @@ export function detectApplicationInstructions(vacancyText: string): ApplicationI
   const primaryLimits = applicationType === 'cover_letter' ? coverLimits
     : applicationType === 'criteria_response' ? criteriaLimits : statementLimits;
   const standaloneLimit = new RegExp('^' + limitPattern + '\\.?$', 'i');
+  // A separate sentence may introduce the questions for the requested
+  // statement. Restrict this to an explicit adjacent document instruction
+  // and a question-introduction phrase, not arbitrary mentions of word counts.
+  const questionIntroLimit = new RegExp(
+    '^in\\s+' + limitPattern + ',?\\s+please\\s+(?:carefully\\s+)?(?:consider|address|answer)\\s+(?:the\\s+)?(?:following questions|questions below)\\.?$', 'i',
+  );
   const standaloneLimits = new Set<number>();
   const draftableDocuments = Number(statementPresent) + Number(coverLetter) + Number(criteriaResponse);
   const clauses = text.split(/\r?\n/).flatMap((line, lineIndex) =>
@@ -299,7 +305,8 @@ export function detectApplicationInstructions(vacancyText: string): ApplicationI
     const primaryDocument = new RegExp('^(?:' + primaryPattern + ')$', 'i');
     for (let index = 1; index < clauses.length; index++) {
       const current = clauses[index];
-      const match = current.clause.match(standaloneLimit);
+      const match = current.clause.match(standaloneLimit)
+        || (applicationType === 'statement_of_suitability' ? current.clause.match(questionIntroLimit) : null);
       const previous = clauses[index - 1];
       // Only an adjacent instruction for this document can own a
       // standalone limit. After a list, recognise only a same-line suffix
