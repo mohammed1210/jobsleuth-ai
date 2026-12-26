@@ -540,3 +540,48 @@ def test_pilot_statement_replay_keeps_grounded_short_prose_and_requests_supporte
     )
     assert paragraphs, reason
     assert [p["text"] for p in paragraphs] == baseline
+
+
+def test_imported_editor_notes_are_not_applicant_prose(monkeypatch):
+    monkeypatch.setattr("routes.application_builder.semantic_application_draft",
+                        lambda *args, **kwargs: (None, "no_api_key"))
+    card = evidence_card().model_copy(update={
+        "authority_context": (
+            "I made the recommendation; final approval remained with the senior manager. "
+            "This card does not claim final authority over the decision. "
+            "The source account does not establish quantified hours saved."
+        ),
+        "outcome": "The recommendation was accepted. A specific measurable outcome has not yet been recorded.",
+    })
+    payload = {
+        "job": {"title": "Operational Team Leader"},
+        "application_type": "statement_of_suitability",
+        "requirements": [
+            {"text": "Make recommendations", "category": "essential",
+             "match_strength": "strong", "evidence_ids": [card.id]},
+        ],
+        "evidence_cards": [card.model_dump()],
+    }
+    data = client.post("/application-builder", headers=HEADERS, json=payload).json()
+    assert data["can_generate"]
+    assert "I made the recommendation; final approval remained with the senior manager." in data["draft"]
+    assert "The recommendation was accepted." in data["draft"]
+    assert "This card" not in data["draft"]
+    assert "source account" not in data["draft"]
+    assert "specific measurable outcome" not in data["draft"]
+    assert data["provider"] == "deterministic-grounded-v2"
+    assert any("not a submission-ready application" in warning for warning in data["warnings"])
+
+
+def test_editor_note_cleanup_preserves_genuine_limits():
+    from routes.application_builder import _clean_meta_commentary
+
+    text = (
+        "I covered the depot supervisor role; this card describes responsibilities I carried out during temporary cover. "
+        "I did not approve the final decision. "
+        "I have not claimed expenses. "
+        "Spreadsheet proficiency has been mentioned separately but is not treated as demonstrated by this example."
+    )
+    assert _clean_meta_commentary(text) == (
+        "I covered the depot supervisor role. I did not approve the final decision. I have not claimed expenses."
+    )

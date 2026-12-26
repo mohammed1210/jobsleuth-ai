@@ -557,6 +557,7 @@ export default function VacancyApplyPage() {
       category: item.category,
       matchStrength: item.match_strength,
       gaps: Array.isArray(item.gaps) ? item.gaps.filter(Boolean) : [],
+      evidenceIds: Array.isArray(item.evidence) ? item.evidence.map((match) => match.id) : [],
       returnTo: '/apply/vacancy',
       createdAt: new Date().toISOString(),
       cvDraft: source
