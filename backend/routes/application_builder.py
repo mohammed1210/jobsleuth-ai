@@ -25,6 +25,19 @@ _META_COMMENTARY_RE = re.compile(
 )
 
 
+# Explicit editor/audit language sometimes lives inside imported card fields.
+# Remove only complete, recognisable meta sentences. Do not strip substantive
+# limitations such as "I made a recommendation; final approval remained
+# with the manager", or convert them into affirmative claims.
+_INTERNAL_NOTE_RE = re.compile(
+    r"^(?:(?:this (?:card|example)|the source account) (?:does not (?:claim|assert|establish)|describes responsibilities)|"
+    r"(?:a specific measurable outcome|no specific quantified [^.!?]+) has (?:not yet been recorded|been supplied)|"
+    r"I have not claimed (?:specialist [^.!?]{0,60}qualifications|system administrator permissions|a measured productivity improvement)|"
+    r"[^.!?]{1,80} proficiency has been mentioned separately but is not treated as demonstrated)\b",
+    re.I,
+)
+
+
 class ApplicationFactReference(BaseModel):
     field: str
     text: str
@@ -62,13 +75,23 @@ class ApplicationBuilderRequest(BaseModel):
     job: dict[str, Any] = Field(default_factory=dict)
     application_type: Literal["statement_of_suitability", "criteria_response", "cover_letter"] = "statement_of_suitability"
     word_limit: int = Field(default=500, ge=100, le=5000)
+    lead_question: str | None = Field(default=None, max_length=1200)
     requirements: list[ApplicationRequirement] = Field(default_factory=list)
     evidence_cards: list[ApplicationEvidence] = Field(default_factory=list)
 
 
 def _clean_meta_commentary(text: str) -> str:
     """Remove assessor-facing narration while preserving the candidate's evidence prose."""
-    cleaned = _META_COMMENTARY_RE.sub("", text)
+    cleaned = " ".join(
+        sentence for sentence in re.split(r"(?<=[.!?])\s+", text)
+        if not _INTERNAL_NOTE_RE.match(sentence.strip())
+    )
+    # A known editorial suffix may follow a substantive first-person clause.
+    # Keep the original clause and its sentence boundary.
+    cleaned = re.sub(
+        r";\s*this card describes responsibilities[^.!?]*(?=[.!?]|$)", "", cleaned, flags=re.I,
+    )
+    cleaned = _META_COMMENTARY_RE.sub("", cleaned)
     cleaned = re.sub(r"\s+([,.;:!?])", r"\1", cleaned)
     cleaned = re.sub(r"[ \t]{2,}", " ", cleaned)
     return cleaned.strip(" \t\n;,-")
@@ -206,6 +229,7 @@ async def build_application(
         request.application_type,
         body_budget,
         plan=plan,
+        lead_question=request.lead_question if request.application_type == "statement_of_suitability" else None,
     )
     if paragraphs:
         paragraphs = _normalise_paragraphs(paragraphs, cards_by_id)

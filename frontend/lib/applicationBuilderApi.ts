@@ -55,6 +55,7 @@ export async function buildApplication(
     organisation: string;
     applicationType: ApplicationType;
     wordLimit: number;
+    leadQuestion?: string | null;
     requirements: RequirementAnalysis[];
     evidenceCards: EvidenceCard[];
   },
@@ -82,6 +83,7 @@ export async function buildApplication(
       },
       application_type: input.applicationType,
       word_limit: input.wordLimit,
+      lead_question: input.leadQuestion ?? null,
       requirements,
       evidence_cards: evidenceCards,
     }),

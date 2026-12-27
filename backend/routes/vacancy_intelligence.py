@@ -12,7 +12,7 @@ from lib.evidence_matching import independent_criterion_parts
 from lib.vacancy_ai import semantic_extract
 from lib.vacancy_extraction import (
     classify_future_employment_item, deterministic_extract, is_non_requirement_text,
-    is_pure_non_requirement_source,
+    is_pure_non_requirement_source, is_qualification_alternative, scoped_role_conditions, scoped_condition_item,
 )
 from routes.saved_jobs import verify_supabase_user
 
@@ -178,6 +178,30 @@ async def vacancy_intelligence(
 
     semantic_items = semantic_extract(request.vacancy_text)
     deterministic_items = deterministic_extract(request.vacancy_text)
+    # Reconcile exact source fragments against complete advert conditions before
+    # model categories can create a false global gate or a mandatory credential.
+    scoped = scoped_role_conditions(request.vacancy_text)
+    alternatives = [item for item in deterministic_items if item["category"] == "eligibility"
+                    and is_qualification_alternative(item["source_text"])]
+    if semantic_items:
+        corrected = []
+        for item in semantic_items:
+            source = _normalise(str(item.get("source_text", "")))
+            if not source:
+                corrected.append(item)
+                continue
+            scoped_match = next(((role, line) for _, role, line in scoped
+                                 if len(source) >= 20 and source in _normalise(line)
+                                 and _normalise(request.vacancy_text).count(source) == 1), None)
+            alternative = next((alt for alt in alternatives
+                                if len(source) >= 20 and source in _normalise(alt["source_text"])), None)
+            if scoped_match:
+                corrected.append(scoped_condition_item(*scoped_match))
+            elif alternative:
+                corrected.append(alternative)
+            else:
+                corrected.append(item)
+        semantic_items = corrected
     items, provider = _reconcile_items(semantic_items, deterministic_items)
 
     typed_items = [ExtractedItem(**item).model_dump() for item in items]

@@ -24,6 +24,7 @@ type EvidenceTarget = {
   category: string;
   matchStrength: string;
   gaps: string[];
+  evidenceIds: string[];
   returnTo: string;
   createdAt: string;
   cvDraft?: {
@@ -81,6 +82,7 @@ export default function ApplyPage() {
                 category: typeof saved.category === 'string' ? saved.category : 'criterion',
                 matchStrength: typeof saved.matchStrength === 'string' ? saved.matchStrength : 'weak',
                 gaps: Array.isArray(saved.gaps) ? saved.gaps.filter((gap): gap is string => typeof gap === 'string') : [],
+                evidenceIds: Array.isArray(saved.evidenceIds) ? saved.evidenceIds.filter((id): id is string => typeof id === 'string') : [],
                 returnTo: typeof saved.returnTo === 'string' ? saved.returnTo : '/apply/vacancy',
                 createdAt: typeof saved.createdAt === 'string' ? saved.createdAt : new Date().toISOString(),
                 cvDraft: saved.cvDraft && typeof saved.cvDraft === 'object'
@@ -177,6 +179,15 @@ export default function ApplyPage() {
       }
     : null;
 
+  // Only suggest existing records returned by the signed-in user's bank.
+  // Session storage supplies candidate IDs, not evidence content or authority.
+  const linkedExamples = target && !target.cvDraft
+    ? bank.records.filter((card) => target.evidenceIds.includes(card.id))
+    : [];
+  const gapText = target?.gaps.join(' ').toLowerCase() ?? '';
+  const outcomeGap = /outcome|result|impact|measur/.test(gapText);
+  const authorityGap = /authority|ownership|responsibil|temporary/.test(gapText);
+
   if (!loading && !session) {
     return (
       <div className="min-h-screen">
@@ -248,7 +259,7 @@ export default function ApplyPage() {
           />
         )}
 
-        {target && !bank.editing && (
+        {target && (
           <section className="rounded-2xl border border-brand-200 bg-brand-50 p-5">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="max-w-3xl">
@@ -257,7 +268,9 @@ export default function ApplyPage() {
                 <p className="mt-2 text-sm text-gray-700">
                   {target.cvDraft
                     ? 'JobSleuth has prefilled only grounded CV facts that are relevant to this criterion. Add the real situation, your personal responsibility, outcome and learning before saving.'
-                    : 'Add a real example from your own experience that proves this criterion. Do not copy the vacancy wording or invent details.'}
+                    : linkedExamples.length
+                      ? 'You already have relevant saved experience. Strengthen an existing example or add a different one if it better demonstrates this criterion.'
+                      : 'Add a real example from your own experience that proves this criterion. Do not copy the vacancy wording or invent details.'}
                 </p>
                 {target.cvDraft && (
                   <div className="mt-3 rounded-xl border border-brand-100 bg-white/80 p-4 text-sm text-gray-700">
@@ -274,6 +287,20 @@ export default function ApplyPage() {
                     )}
                   </div>
                 )}
+                {!bank.editing && !manualEntry && linkedExamples.length > 0 && (
+                  <div className="mt-4 space-y-2 rounded-xl border border-brand-100 bg-white/80 p-4">
+                    <p className="text-sm font-semibold text-gray-900">Relevant saved examples</p>
+                    {linkedExamples.map((card) => (
+                      <button key={card.id} type="button" className="btn-secondary block w-full text-left"
+                        onClick={() => { bank.setRecordError(null); bank.setEditing(card); }}>
+                        Strengthen: {card.title}
+                      </button>
+                    ))}
+                    <button type="button" className="text-sm font-semibold text-brand-700" onClick={() => setManualEntry(true)}>
+                      Add a different example
+                    </button>
+                  </div>
+                )}
                 {target.gaps.length > 0 && (
                   <div className="mt-3">
                     <p className="text-sm font-semibold text-gray-800">Focus on what JobSleuth could not yet prove:</p>
@@ -286,9 +313,9 @@ export default function ApplyPage() {
                   <p className="text-sm font-semibold text-gray-900">Use a real example and answer these prompts in the Evidence Card:</p>
                   <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm text-gray-700">
                     <li>What was happening, and why did it matter?</li>
-                    <li>What were you personally responsible for?</li>
+                    <li>{authorityGap ? 'Which decisions or activities were yours, and which needed someone else’s approval? A temporary role is valid experience: describe your actual authority.' : 'What were you personally responsible for?'}</li>
                     <li>What did you personally do? Include decisions, tools, checks, stakeholders or processes where relevant.</li>
-                    <li>What changed because of your actions? Use a concrete result where possible.</li>
+                    <li>{outcomeGap ? 'What changed after your actions? Describe improvements, feedback, deadlines met or other observed results. Only include numbers if you know them.' : 'What changed because of your actions? Use a concrete result where possible.'}</li>
                     <li>What did you learn, improve or do differently afterwards?</li>
                   </ol>
                   <p className="mt-2 text-xs text-gray-500">JobSleuth will reuse the verified facts later; you do not need to copy the vacancy wording.</p>
@@ -327,16 +354,16 @@ export default function ApplyPage() {
           </section>
         )}
 
-        {(target || bank.editing || manualEntry || importDraft) && (
+        {((target && (target.cvDraft || (!bank.loadingRecords && !linkedExamples.length))) || bank.editing || manualEntry || importDraft) && (
           <div className={(target?.cvDraft || importDraft) ? 'mx-auto max-w-3xl' : 'grid gap-8 lg:grid-cols-[420px_1fr]'}>
             <RecordForm
               key={bank.editing?.id ?? (importDraft ? `import-${importDraft.file_index}-${importDraft.source_index}` : `new-${bank.records.length}-${target?.requirement ?? 'general'}-${target?.cvDraft ? 'cv' : 'blank'}`)}
               initial={bank.editing ?? importPrefill ?? cvPrefill}
               busy={bank.savingRecord}
               importReview={Boolean(importDraft)}
-              saveError={importDraft ? bank.recordError : null}
+              saveError={importDraft || target ? bank.recordError : null}
               onSave={saveEvidence}
-              showCancel={manualEntry}
+              showCancel={manualEntry || Boolean(target)}
               onCancel={() => {
                 bank.setEditing(null);
                 setImportDraft(null);

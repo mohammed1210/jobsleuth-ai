@@ -15,7 +15,7 @@ import { analyseVacancy, fetchEvidence, type EvidenceCard, type Requirement, typ
 import { fetchCandidateProfile, type CandidateProfile } from '@/lib/candidateProfileApi';
 import { getFreshSession, getSupabaseClient, isSupabaseConfigured } from '@/lib/supabaseClient';
 import { extractVacancyIntelligence, type IntelligenceItem } from '@/lib/vacancyIntelligenceApi';
-import { isFutureEmploymentCheck, parseVacancyText } from '@/lib/vacancyParser';
+import { isFutureEmploymentCheck, isQualificationAlternative, parseVacancyText } from '@/lib/vacancyParser';
 import { createExtractionGate } from '@/lib/extractionGate';
 import { restoreApplicationDrafts, type ApplicationDrafts } from '@/lib/applicationDraftState';
 import { preserveVacancySession } from '@/lib/vacancySession';
@@ -557,6 +557,7 @@ export default function VacancyApplyPage() {
       category: item.category,
       matchStrength: item.match_strength,
       gaps: Array.isArray(item.gaps) ? item.gaps.filter(Boolean) : [],
+      evidenceIds: Array.isArray(item.evidence) ? item.evidence.map((match) => match.id) : [],
       returnTo: '/apply/vacancy',
       createdAt: new Date().toISOString(),
       cvDraft: source
@@ -997,6 +998,7 @@ export default function VacancyApplyPage() {
                   {lines(eligibility).map((item) => (
                     <div key={item} className="rounded-lg bg-white p-3">
                       <p className="text-sm font-medium text-gray-900">{item}</p>
+                      {isQualificationAlternative(item) && <p className="mt-1 text-xs text-gray-600">Choose Yes if you already hold the qualification or personally commit to earning it within the stated timeframe. This does not confirm that you already hold it.</p>}
                       <select
                         value={eligibilityAnswers[item] ?? ''}
                         onChange={(event) => setEligibilityAnswers((current) => ({

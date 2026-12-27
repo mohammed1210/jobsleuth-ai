@@ -92,3 +92,13 @@ test('screening administration is experience, not an offer condition', () => {
   assert.equal(isFutureEmploymentCheck('You will be required to conduct pre-employment checks.'), false);
   assert.equal(isFutureEmploymentCheck('A full UK driving licence is essential and appointment is subject to Enhanced DBS checks.'), false);
 });
+
+test('local fallback preserves qualification alternatives and scoped travel conditions', () => {
+  const qualification = 'Professional audit, assurance or compliance qualification, or a commitment to achieving one within 24 months of appointment.';
+  const travel = 'You must hold a full UK driving licence.';
+  const result = parseVacancyText('Additional Information\n' + qualification + '\nAdditional Travel Requirements for Fraud Investigations Operational Leader only\n' + travel + '\nPerson specification\nExperience leading teams.');
+  assert.ok(result.requirements.some((item) => item.category === 'eligibility' && item.text === qualification));
+  assert.ok(result.practicalIssues.includes('Only for Fraud Investigations Operational Leader: ' + travel));
+  assert.ok(!result.requirements.some((item) => item.text === travel));
+  assert.ok(!parseVacancyText('Desirable criteria\n' + qualification).requirements.some((item) => item.category === 'eligibility'));
+});

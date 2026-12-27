@@ -23,11 +23,17 @@ export function isFutureEmploymentCheck(text: string): boolean {
   return !/\b(?:police vetting|security vetting)\b/i.test(text) && screening.test(text) && future.test(text) && !current.test(text);
 }
 
+export function isQualificationAlternative(text: string): boolean {
+  return /\bqualifications?\s*,?\s+or\s+(?:a\s+)?(?:commitment|willingness)\s+to\s+(?:achiev(?:e|ing)|obtain(?:ing)|complet(?:e|ing)|gain(?:ing))\s+(?:one|it|the qualification)\s+within\s+\d+\s+months?\s+of\s+(?:appointment|starting|employment)\b/i.test(text)
+    && !/\b(?:desirable|preferred|optional|advantageous|ideally|not required|not essential)\b/i.test(text);
+}
+
 export function parseVacancyText(text: string): ParsedVacancy {
   const requirements: Requirement[] = [];
   const practicalIssues: string[] = [];
   // Unlabelled lines are not necessarily requirements.
   let section: 'essential' | 'desirable' | 'practical' | 'ignore' | null = null;
+  let scopedRole: string | null = null;
   let practicalHeading: 'location' | 'schedule' = 'schedule';
 
   for (const raw of text.replace(/\.\s+(?=(?:Experience|Ability|Knowledge|Strong\s+|Previous experience)\b)/gi, '.\n').split(/\r?\n/)) {
@@ -35,6 +41,21 @@ export function parseVacancyText(text: string): ParsedVacancy {
     if (!line) continue;
     const lowered = line.toLowerCase().replace(/:$/, '');
 
+    const roleHeading = line.match(/^(?:learning requirements|additional travel requirements|candidate integrity declaration)\s+for\s+(.{3,100}?)\s+only\s*:?$/i);
+    if (roleHeading) {
+      scopedRole = roleHeading[1];
+      section = null;
+      continue;
+    }
+    if (/^(?:civil service careers|offered benefits|benefits|selection process details|person specification|job description|additional information|visa sponsorship)\s*:?$/i.test(line)) scopedRole = null;
+    if (scopedRole && !/^all colleagues are required\b/i.test(line)) {
+      practicalIssues.push(`Only for ${scopedRole}: ${line}`);
+      continue;
+    }
+    if (section !== 'desirable' && isQualificationAlternative(line)) {
+      requirements.push({ text: line, category: 'eligibility' });
+      continue;
+    }
     if (ignoredSection.test(line)) {
       section = 'ignore';
       continue;

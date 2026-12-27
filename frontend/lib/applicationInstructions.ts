@@ -20,6 +20,7 @@ export type ApplicationInstructions = {
   applicationFormatConfirmed: boolean;
   /** True when a word limit was actually found in the vacancy text. */
   wordLimitConfirmed: boolean;
+  leadQuestion: string | null;
 };
 
 const cleanLines = (text: string) => text
@@ -287,6 +288,12 @@ export function detectApplicationInstructions(vacancyText: string): ApplicationI
   const primaryLimits = applicationType === 'cover_letter' ? coverLimits
     : applicationType === 'criteria_response' ? criteriaLimits : statementLimits;
   const standaloneLimit = new RegExp('^' + limitPattern + '\\.?$', 'i');
+  // A separate sentence may introduce the questions for the requested
+  // statement. Restrict this to an explicit adjacent document instruction
+  // and a question-introduction phrase, not arbitrary mentions of word counts.
+  const questionIntroLimit = new RegExp(
+    '^in\\s+' + limitPattern + ',?\\s+please\\s+(?:carefully\\s+)?(?:consider|address|answer)\\s+(?:the\\s+)?(?:following questions|questions below)\\.?$', 'i',
+  );
   const standaloneLimits = new Set<number>();
   const draftableDocuments = Number(statementPresent) + Number(coverLetter) + Number(criteriaResponse);
   const clauses = text.split(/\r?\n/).flatMap((line, lineIndex) =>
@@ -299,7 +306,8 @@ export function detectApplicationInstructions(vacancyText: string): ApplicationI
     const primaryDocument = new RegExp('^(?:' + primaryPattern + ')$', 'i');
     for (let index = 1; index < clauses.length; index++) {
       const current = clauses[index];
-      const match = current.clause.match(standaloneLimit);
+      const match = current.clause.match(standaloneLimit)
+        || (applicationType === 'statement_of_suitability' ? current.clause.match(questionIntroLimit) : null);
       const previous = clauses[index - 1];
       // Only an adjacent instruction for this document can own a
       // standalone limit. After a list, recognise only a same-line suffix
@@ -375,7 +383,17 @@ export function detectApplicationInstructions(vacancyText: string): ApplicationI
     });
   }
 
+  // The employer explicitly labels the initial sift question. Preserve the
+  // full question, including follow-ups, rather than inferring a lead criterion.
+  const explicitLeadQuestions = cleanLines(text).flatMap((line) => {
+    const match = line.match(/^(?:[-•]\s*)?(.{10,1200}\?)\s*\(lead question\)\s*$/i);
+    return match ? [match[1]] : [];
+  });
+  const uniqueLeadQuestions = [...new Set(explicitLeadQuestions)];
+  const leadQuestion = personalStatementRequired && uniqueLeadQuestions.length === 1
+    ? uniqueLeadQuestions[0] : null;
   return {
+    leadQuestion,
     roleTitle,
     organisation,
     applicationType,

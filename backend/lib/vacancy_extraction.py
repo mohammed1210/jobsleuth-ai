@@ -425,6 +425,37 @@ def is_future_employment_check(text: str) -> bool:
                 and not _CURRENT_CREDENTIAL_CUE.search(text))
 
 
+def is_qualification_alternative(text: str) -> bool:
+    """A complete qualification-or-future-commitment condition, not evidence."""
+    return bool(
+        re.search(r"\bqualifications?\s*,?\s+or\s+(?:a\s+)?(?:commitment|willingness)\s+to\s+(?:achiev(?:e|ing)|obtain(?:ing)|complet(?:e|ing)|gain(?:ing))\s+(?:one|it|the qualification)\s+within\s+\d+\s+months?\s+of\s+(?:appointment|starting|employment)\b", text, re.I)
+        and not re.search(r"\b(?:desirable|preferred|optional|advantageous|ideally|not required|not essential)\b", text, re.I)
+    )
+
+
+def scoped_role_conditions(vacancy_text: str) -> list[tuple[int, str, str]]:
+    """Recognise explicitly role-only conditions, not implied role boundaries."""
+    result: list[tuple[int, str, str]] = []
+    role = None
+    for index, raw in enumerate(vacancy_text.splitlines()):
+        line = _clean_line(raw)
+        heading = re.fullmatch(r"(?:learning requirements|additional travel requirements|candidate integrity declaration)\s+for\s+(.{3,100}?)\s+only\s*:?", line, re.I)
+        if heading:
+            role = heading.group(1)
+            continue
+        if not line:
+            continue
+        if role and re.fullmatch(r"(?:civil service careers|offered benefits|benefits|selection process details|person specification|job description|additional information|visa sponsorship)\s*:?", line, re.I):
+            role = None
+        if role and not re.match(r"all colleagues are required\b", line, re.I):
+            result.append((index, role, line))
+    return result
+
+
+def scoped_condition_item(role: str, line: str) -> dict[str, Any]:
+    return {**_item(f"Only for {role}: {line}", "practical", 0.96), "source_text": line}
+
+
 def classify_future_employment_item(item: dict[str, Any]) -> dict[str, Any]:
     text = str(item.get("text", ""))
     source = str(item.get("source_text", ""))
@@ -501,6 +532,8 @@ def deterministic_extract(vacancy_text: str) -> list[dict[str, Any]]:
         "required to travel",
         "travel is required",
         "travel will be required",
+        "occasional travel",
+        "overnight stays",
         "shift pattern",
         "weekend working",
         "weekend availability",
@@ -574,12 +607,24 @@ def deterministic_extract(vacancy_text: str) -> list[dict[str, Any]]:
         vacancy_text,
     )
 
-    for raw in vacancy_text.splitlines():
+    scoped = {index: role for index, role, _ in scoped_role_conditions(vacancy_text)}
+    for index, raw in enumerate(vacancy_text.splitlines()):
         line = _clean_line(raw)
         if not line:
             continue
         lowered = line.lower().replace("’", "'").replace("‘", "'").rstrip(":?!").strip()
         is_bullet = bool(re.match(r"^\s*(?:[-*•]|\d+[.)])", raw))
+
+        if index in scoped:
+            items.append(scoped_condition_item(scoped[index], line))
+            continue
+        if re.fullmatch(r"(?:learning requirements|additional travel requirements|candidate integrity declaration)\s+for\s+.{3,100}?\s+only\s*:?", line, re.I):
+            section = None
+            in_candidate_list = in_person_specification = False
+            continue
+        if section != "desirable" and is_qualification_alternative(line):
+            items.append(_item(line, "eligibility", 0.96, explicit_blocker=True))
+            continue
 
         heading = _heading_section(line, raw, is_bullet)
         if heading is not None:
