@@ -287,3 +287,12 @@ test('question introduction does not bind an unrelated or competing limit', () =
     assert.equal(detectApplicationInstructions(advert).wordLimit, null, advert);
   }
 });
+
+test('explicit lead sift question retains every follow-up and is not confused with CV limit', () => {
+  const lead = 'Can you tell us about a time when you led a team through competing priorities? How did you engage and motivate your people, communicate your expectations, and ensure key business outcomes were achieved?';
+  const advert = 'CV (we recommend a maximum of 500 words).\nYou will be asked to complete a personal statement detailing your relevant skills.\nIn no more than 1000 words, please carefully consider the questions below.\n' + lead + ' (Lead Question)\nDescribe a difficult decision.\n' + lead + ' (Lead Question)';
+  const result = detectApplicationInstructions(advert);
+  assert.equal(result.wordLimit, 1000);
+  assert.equal(result.leadQuestion, lead);
+  assert.equal(detectApplicationInstructions(lead + ' (Lead Question)').leadQuestion, null);
+});

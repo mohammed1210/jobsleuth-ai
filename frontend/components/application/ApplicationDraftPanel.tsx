@@ -218,6 +218,7 @@ export default function ApplicationDraftPanel({ session, analysis, evidence, vac
         organisation,
         applicationType,
         wordLimit,
+        leadQuestion: selectedPart?.kind === 'statement' ? instructions.leadQuestion : null,
         requirements: activeRequirements,
         evidenceCards: evidence,
       });
@@ -373,6 +374,13 @@ export default function ApplicationDraftPanel({ session, analysis, evidence, vac
             ? 'A word allowance was detected for this document. Check it against the original advert.'
             : 'No employer word limit was identified for this document. The allowance is a JobSleuth working default.'}
         </p>
+        {selectedPart?.kind === 'statement' && instructions.leadQuestion && (
+          <div className="mt-3 border-t border-blue-200 pt-3">
+            <p className="font-semibold">Employer's lead question</p>
+            <p className="mt-1">{instructions.leadQuestion}</p>
+            <p className="mt-1">Prioritise this question. A strong evidence match does not guarantee it is fully answered; review the example and its outcome.</p>
+          </div>
+        )}
         <p className="mt-1">Before submitting, check the original advert for the required form, documents, selection criteria, closing date and any separate person specification.</p>
         {originalAdvertUrl && /^https?:\/\//i.test(originalAdvertUrl) && (
           <a href={originalAdvertUrl} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex font-semibold underline">

@@ -585,3 +585,26 @@ def test_editor_note_cleanup_preserves_genuine_limits():
     assert _clean_meta_commentary(text) == (
         "I covered the depot supervisor role. I did not approve the final decision. I have not claimed expenses."
     )
+
+
+def test_lead_question_is_forwarded_only_for_statement_drafting(monkeypatch):
+    captured = []
+    def fake_draft(*args, **kwargs):
+        captured.append(kwargs.get("lead_question"))
+        return None, "offline"
+    monkeypatch.setattr("routes.application_builder.semantic_application_draft", fake_draft)
+    card = evidence_card()
+    question = "How did you lead your team through a change?"
+    payload = {
+        "job": {"title": "Operations Officer"},
+        "application_type": "statement_of_suitability",
+        "word_limit": 500,
+        "lead_question": question,
+        "requirements": [{"text": "Make recommendations", "category": "essential", "match_strength": "strong", "evidence_ids": [card.id]}],
+        "evidence_cards": [card.model_dump()],
+    }
+    for application_type in ("statement_of_suitability", "criteria_response"):
+        payload["application_type"] = application_type
+        response = client.post("/application-builder", headers=HEADERS, json=payload)
+        assert response.status_code == 200
+    assert captured == [question, None]

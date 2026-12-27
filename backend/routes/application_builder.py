@@ -75,6 +75,7 @@ class ApplicationBuilderRequest(BaseModel):
     job: dict[str, Any] = Field(default_factory=dict)
     application_type: Literal["statement_of_suitability", "criteria_response", "cover_letter"] = "statement_of_suitability"
     word_limit: int = Field(default=500, ge=100, le=5000)
+    lead_question: str | None = Field(default=None, max_length=1200)
     requirements: list[ApplicationRequirement] = Field(default_factory=list)
     evidence_cards: list[ApplicationEvidence] = Field(default_factory=list)
 
@@ -228,6 +229,7 @@ async def build_application(
         request.application_type,
         body_budget,
         plan=plan,
+        lead_question=request.lead_question if request.application_type == "statement_of_suitability" else None,
     )
     if paragraphs:
         paragraphs = _normalise_paragraphs(paragraphs, cards_by_id)

@@ -20,6 +20,7 @@ export type ApplicationInstructions = {
   applicationFormatConfirmed: boolean;
   /** True when a word limit was actually found in the vacancy text. */
   wordLimitConfirmed: boolean;
+  leadQuestion: string | null;
 };
 
 const cleanLines = (text: string) => text
@@ -382,7 +383,17 @@ export function detectApplicationInstructions(vacancyText: string): ApplicationI
     });
   }
 
+  // The employer explicitly labels the initial sift question. Preserve the
+  // full question, including follow-ups, rather than inferring a lead criterion.
+  const explicitLeadQuestions = cleanLines(text).flatMap((line) => {
+    const match = line.match(/^(?:[-•]\s*)?(.{10,1200}\?)\s*\(lead question\)\s*$/i);
+    return match ? [match[1]] : [];
+  });
+  const uniqueLeadQuestions = [...new Set(explicitLeadQuestions)];
+  const leadQuestion = personalStatementRequired && uniqueLeadQuestions.length === 1
+    ? uniqueLeadQuestions[0] : null;
   return {
+    leadQuestion,
     roleTitle,
     organisation,
     applicationType,

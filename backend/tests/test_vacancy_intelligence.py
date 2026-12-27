@@ -712,3 +712,44 @@ def test_compound_recovery_preserves_separately_sourced_desirable_criterion():
     items, provider = _reconcile_items(semantic, deterministic)
     assert provider == "hybrid-grounded-v4"
     assert {(row["category"], row["source_text"]) for row in items} == {("essential", compound), ("desirable", source)}
+
+
+def test_role_only_section_and_qualification_alternative_reconcile_semantic_fragments(monkeypatch):
+    alternative = "Professional audit, assurance or compliance qualification, or a commitment to achieving one within 24 months of appointment."
+    travel = "Successful candidates must be able to travel at short notice and work unsociable hours. A departmental vehicle may be provided, subject to holding a full UK driving licence."
+    general = "Applicants must have the right to work in the UK."
+    advert = f"""Person specification
+Experience managing compliance services.
+Additional Information
+{alternative}
+Additional Travel Requirements for Fraud Investigations Operational Leader only
+{travel}
+Civil Service Careers
+{general}
+"""
+    def row(text, category):
+        return {"text": text, "source_text": text, "category": category, "confidence": 0.9, "explicit_blocker": True}
+    monkeypatch.setattr("routes.vacancy_intelligence.semantic_extract", lambda _: [
+        row("Professional audit, assurance or compliance qualification", "essential"),
+        row("A departmental vehicle may be provided, subject to holding a full UK driving licence.", "eligibility"),
+        row(general, "eligibility"),
+    ])
+    response = client.post("/vacancy-intelligence", headers=HEADERS, json={"vacancy_text": advert})
+    assert response.status_code == 200
+    data = response.json()
+    assert {item["text"] for item in data["eligibility"]} == {alternative, general}
+    assert any(item["text"] == f"Only for Fraud Investigations Operational Leader: {travel}" for item in data["practical"])
+    assert not any("qualification" in item["text"] for item in data["requirements"])
+
+
+def test_qualification_alternative_does_not_turn_desirable_into_eligibility():
+    text = "Professional audit qualification, or a commitment to achieving one within 24 months of appointment."
+    assert not any(item["category"] == "eligibility" for item in deterministic_extract("Desirable criteria\n" + text))
+
+
+def test_repeated_role_specific_condition_preserves_general_eligibility():
+    condition = "Applicants must hold a valid driving licence."
+    advert = f"Eligibility\n{condition}\nAdditional Travel Requirements for Specialist Leader only\n{condition}\nCivil Service Careers"
+    items = deterministic_extract(advert)
+    assert any(item["category"] == "eligibility" and item["text"] == condition for item in items)
+    assert any(item["category"] == "practical" and item["text"] == "Only for Specialist Leader: " + condition for item in items)
