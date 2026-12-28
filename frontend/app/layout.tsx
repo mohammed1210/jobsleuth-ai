@@ -1,3 +1,4 @@
+import { ReadingProvider } from '@/components/ReadingPreferences';
 // Layout component for JobSleuth AI
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
@@ -64,7 +65,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           Skip to content
         </a>
         <main id="main" className="min-h-[calc(100dvh-var(--header-h,56px))] focus:outline-none">
-          {children}
+          <ReadingProvider>{children}</ReadingProvider>
         </main>
       </body>
     </html>

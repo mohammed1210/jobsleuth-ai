@@ -1,11 +1,12 @@
 'use client';
 
+import { ReadingSettings } from '@/components/ReadingPreferences';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
 import HeaderClient from '@/components/HeaderClient';
-import { getFreshSession, getSupabaseClient } from '@/lib/supabaseClient';
+import { getFreshSession, getSupabaseClient, isSupabaseConfigured } from '@/lib/supabaseClient';
 
 export default function AccountPage() {
   const router = useRouter();
@@ -13,6 +14,7 @@ export default function AccountPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    if (!isSupabaseConfigured()) return setLoading(false);
     void getFreshSession().then((session) => {
       setEmail(session?.user.email ?? null);
       setLoading(false);
@@ -31,9 +33,10 @@ export default function AccountPage() {
       <main className="mx-auto max-w-4xl space-y-8 px-6 py-12">
         <div>
           <h1 className="text-4xl font-bold text-gray-900">Your Account</h1>
-          <p className="mt-2 text-gray-600">Manage sign-in and account security.</p>
+          <p className="mt-2 text-gray-600">Personalise your reading experience and manage account security.</p>
         </div>
 
+        <ReadingSettings />
         {loading ? (
           <div className="card p-8 text-gray-600">Loading account…</div>
         ) : email ? (

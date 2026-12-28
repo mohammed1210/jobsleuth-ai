@@ -94,3 +94,52 @@
     @apply bg-white/80 backdrop-blur-lg border border-white/20;
   }
 }
+
+html[data-spaced="true"] body * {
+  letter-spacing: .05em !important;
+  word-spacing: .12em !important;
+  line-height: 1.75 !important;
+  overflow-wrap: anywhere;
+}
+
+html[data-reading="cream"] { --paper: #fff4d6; --ink: #392a20; }
+html[data-reading="sky"] { --paper: #e3f3ff; --ink: #122b49; }
+html[data-reading="dark"] { --paper: #20242c; --ink: #fff; color-scheme: dark; }
+html[data-reading="contrast"] { --paper: white; --ink: black; }
+
+/* Replace utility gradients and foregrounds together, including clipped headings. */
+html[data-reading]:not([data-reading="default"]) {
+  background: var(--paper);
+  color: var(--ink);
+  accent-color: var(--ink);
+
+  & body, & body * {
+    background-color: transparent !important;
+    background-image: none !important;
+    color: var(--ink) !important;
+    border-color: var(--ink) !important;
+    box-shadow: none !important;
+  }
+  & body, & header, & .card, & select, & option, & textarea, & input,
+  & [role="dialog"], & [class~="fixed"], & [class~="sticky"] {
+    background-color: var(--paper) !important;
+  }
+  & a { text-decoration: underline; text-underline-offset: .16em; }
+  & button, & input, & textarea, & select { border: 1px solid var(--ink); }
+  & :is(input, textarea)::placeholder { color: var(--ink); opacity: .8; }
+  & :is(.btn-primary, button:enabled:hover, a:hover, a.sr-only:focus) {
+    background-color: var(--ink) !important;
+    color: var(--paper) !important;
+  }
+  & :is(.btn-primary, button:enabled:hover, a:hover) * { color: inherit !important; }
+  & :focus-visible { outline: 3px solid var(--ink) !important; outline-offset: 3px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}

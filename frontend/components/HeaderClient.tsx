@@ -1,5 +1,6 @@
 'use client';
 
+import { AccountAvatar } from './ReadingPreferences';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { getSupabaseClient, isSupabaseConfigured } from '@/lib/supabaseClient';
@@ -11,7 +12,6 @@ const navItems = [
   { href: '/jobs', label: 'Jobs' },
   { href: '/saved', label: 'Saved' },
   { href: '/pricing', label: 'Pricing' },
-  { href: '/account', label: 'Account' },
 ];
 
 export default function HeaderClient() {
@@ -40,8 +40,8 @@ export default function HeaderClient() {
 
   return (
     <header className="sticky top-0 z-50 glass border-b border-white/20 shadow-sm">
-      <nav className="max-w-7xl mx-auto flex items-center justify-between px-6 py-4">
-        <div className="flex items-center space-x-8">
+      <nav className="max-w-7xl mx-auto flex flex-wrap gap-3 items-center justify-between px-3 sm:px-6 py-4">
+        <div className="flex flex-wrap items-center gap-5">
           <Link href="/" className="flex items-center space-x-2 group">
             <div className="w-8 h-8 rounded-lg bg-gradient-ai flex items-center justify-center shadow-glow transition-transform group-hover:scale-110">
               <span className="text-white font-bold text-lg">JS</span>
@@ -49,13 +49,14 @@ export default function HeaderClient() {
             <span className="text-xl font-bold bg-gradient-ai bg-clip-text text-transparent">JobSleuth</span>
             <span className="text-xs px-2 py-0.5 bg-gradient-ai text-white rounded-full font-medium shadow-sm">AI</span>
           </Link>
-          <div className="hidden lg:flex items-center space-x-5">
+          <div className="hidden lg:flex flex-wrap items-center gap-4">
             {navItems.map((item) => (
               <Link key={item.href} href={item.href} className="text-gray-700 hover:text-brand-600 font-medium transition-colors">{item.label}</Link>
             ))}
           </div>
         </div>
-        <div className="flex items-center space-x-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <Link href="/account" className="inline-flex items-center gap-1 font-medium"><AccountAvatar />Account</Link>
           {signedIn ? (
             <button onClick={handleSignOut} className="text-gray-600 hover:text-gray-900 font-medium transition-colors">Sign out</button>
           ) : (
